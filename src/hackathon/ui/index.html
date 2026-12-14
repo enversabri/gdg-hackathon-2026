@@ -278,14 +278,13 @@ function makeMap(id){
       <p class="text-xs text-gray-500 mt-3">${t.departure_time} seferi için hesaplandı · varış süreleri yaklaşıktır${mapData.kapali_temsili?'; kapalı durak bilgisi temsilidir':''}.</p>`;
     // Modal: aynı durak/saat için kullanıcı kapattıysa tekrar açılmaz; seçim değişince yeniden açılır
     el('thermalBtn').hidden=false;
-    const key=[F.hat_id.value,F.yon.value,F.durak_id.value,F.haftanin_gunu.value,F.saat.value].join('|');
     const dlg=el('thermalDlg');
-    if(key!==thermalDismissed&&!dlg.open){try{dlg.showModal()}catch(_){}}
-    thermalKey=key;
+    if(thermalAuto&&!dlg.open){try{dlg.showModal()}catch(_){}}
   }
   function hideThermal(){el('thermalBtn').hidden=true;const d=el('thermalDlg');if(d.open)d.close()}
-  let thermalKey='', thermalDismissed='';
-  el('thermalDlg').addEventListener('close',()=>{thermalDismissed=thermalKey});
+  // let thermalKey='', thermalDismissed='';
+  // el('thermalDlg').addEventListener('close',()=>{thermalDismissed=thermalKey});
+  let thermalAuto=true;
   el('thermalX').onclick=()=>el('thermalDlg').close();
   el('thermalDlg').addEventListener('click',e=>{if(e.target===el('thermalDlg'))el('thermalDlg').close()});
   el('thermalBtn').onclick=()=>{renderThermal();const d=el('thermalDlg');if(!d.open)d.showModal()};
@@ -380,7 +379,9 @@ function makeMap(id){
     try{
       const occ=await req('/api/schedule/occupancy',{...sc,saat});
       if(mine!==seq)return;
-      if(!live(occ)){for(const id of ['dayc','dayl','why'])el(id).innerHTML='';el('daytip').textContent='';el('dayinfo').textContent='';}
+      const shown=live(occ);
+      thermalAuto=false; // ilk gösterim tamamlandı
+      if(!shown){for(const id of ['dayc','dayl','why'])el(id).innerHTML='';el('daytip').textContent='';el('dayinfo').textContent='';}
       else{
         const [day,exp]=await Promise.all([req('/api/predict/day',{...sc,durak_id:durak}),req('/api/explain',{...sc,durak_id:durak,saat,top_k:5})]);
         if(mine!==seq)return;
