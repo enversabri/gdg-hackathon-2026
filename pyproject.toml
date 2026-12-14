@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hackathon"
+version = "0.2.0"
+description = "Erzincan Akıllı Toplu Taşıma Talep Tahmini, Sürekli Öğrenen Yapay Zeka ve Filo Optimizasyonu"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+"numpy>=1.26.0",
+"pandas>=2.1.0",
+"scikit-learn>=1.4.0",
+"xgboost>=2.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+"pytest>=8.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-v"

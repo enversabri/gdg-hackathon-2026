@@ -91,7 +91,6 @@ def _update_replay_buffer(
         old_buf = pd.read_csv(REPLAY_BUFFER_PATH)
         combined = pd.concat([old_buf, clean_new], ignore_index=True)
         if len(combined) > max_rows:
-            # Eski verilerden rastgele örneklem tut + en son gelen yeni verileri koru
             keep_old = max(0, max_rows - len(clean_new))
             if keep_old > 0 and len(old_buf) > keep_old:
                 sampled_old = old_buf.sample(n=keep_old, random_state=42)
@@ -126,7 +125,6 @@ def train_model(csv_path: str | Path = DEFAULT_CSV_PATH) -> dict[str, Any]:
     X = df[FEATURES].copy()
     y = df[TARGET].astype(float)
 
-    # Kategorik sütunları 'category' tipine çevir ve kategori sözlüğünü sakla
     categories: dict[str, list[Any]] = {}
     for col in CAT_COLS:
         X[col] = X[col].astype("category")
@@ -159,6 +157,8 @@ def train_model(csv_path: str | Path = DEFAULT_CSV_PATH) -> dict[str, Any]:
 
     preds = np.clip(model.predict(X_test), 0, None)
     total_trees = int(model.best_iteration) + 1
+    model.n_estimators = total_trees
+    model.set_params(n_estimators=total_trees)
 
     metrics = {
         "version": 1,
@@ -189,7 +189,6 @@ def train_model(csv_path: str | Path = DEFAULT_CSV_PATH) -> dict[str, Any]:
         json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
-    # Geçmişi unutmamak için ilk deneyim tamponunu oluştur
     train_subset = df.loc[X_train.index, FEATURES + [TARGET]]
     _update_replay_buffer(train_subset)
 
@@ -223,13 +222,13 @@ def incremental_learn(
     mevcut modeli sıfırdan eğitmeden üzerine yeni karar ağaçları ekler.
 
     Adımlar:
-    1. Mevcut modelin yeni verideki hatasını (Pre-Update MAE) ölçer.
-    2. Hata eşiği aşılmışsa Kavram Kayması (Concept Drift) tespit eder.
+    1. Ezberleme (overfit) itirazını önlemek için yeni veriyi %80 eğitim /
+       %20 holdout doğrulama olarak ayırır (yeterli satır varsa).
+    2. Mevcut modelin holdout üzerindeki hatasını (Pre-Update MAE) ölçer.
     3. Experience Replay tamponundan geçmiş örnekler çekerek yeni veriyle harmanlar
-       (Catastrophic Forgetting / Felaket Unutma önlenir).
-    4. Yeni veriye daha yüksek ağırlık (sample_weight) vererek artımlı eğitim yapar.
-    5. Güncelleme sonrası yeni verideki hatayı (Post-Update MAE) ve geçmiş hafıza
-       korumasını (Retention MAE) raporlar.
+       ve batch boyutundan bağımsız normalize edilmiş `sample_weight` uygular.
+    4. Güncelleme sonrası görmediği %20 holdout hatasını (Post-Update MAE) ve
+       geçmiş hafıza korumasını (Retention MAE) raporlar.
     """
     if not MODEL_PATH.exists() or not META_PATH.exists():
         raise FileNotFoundError(
@@ -251,19 +250,32 @@ def incremental_learn(
     metadata: dict[str, Any] = json.loads(META_PATH.read_text(encoding="utf-8"))
     categories: dict[str, list[Any]] = metadata["categories"]
 
-    # Mevcut modeli yükle
     current_model = xgb.XGBRegressor()
     current_model.load_model(MODEL_PATH)
 
-    X_new = _encode_features(new_df, categories)
-    y_new = pd.to_numeric(new_df[TARGET], errors="raise").astype(float)
+    # ADIM 1: %80 Eğitim / %20 Görmediği Holdout Ayrımı (Overfit Koruması)
+    if len(new_df) >= 5:
+        new_train_df, new_eval_df = train_test_split(
+            new_df, test_size=0.20, random_state=42
+        )
+        eval_split = "holdout_20pct"
+    else:
+        new_train_df = new_df
+        new_eval_df = new_df
+        eval_split = "in_sample_small_batch"
 
-    # ADIM 1: Öğrenme Öncesi Hata (Pre-Update MAE) & Kavram Kayması (Drift) Kontrolü
-    pre_preds = np.clip(current_model.predict(X_new), 0, None)
-    pre_mae = float(mean_absolute_error(y_new, pre_preds))
+    X_new_train = _encode_features(new_train_df, categories)
+    y_new_train = pd.to_numeric(new_train_df[TARGET], errors="raise").astype(float)
+
+    X_new_eval = _encode_features(new_eval_df, categories)
+    y_new_eval = pd.to_numeric(new_eval_df[TARGET], errors="raise").astype(float)
+
+    # ADIM 2: Öğrenme Öncesi Hata (Pre-Update MAE — Holdout Üzerinde)
+    pre_preds = np.clip(current_model.predict(X_new_eval), 0, None)
+    pre_mae = float(mean_absolute_error(y_new_eval, pre_preds))
     drift_detected = pre_mae >= DRIFT_MAE_THRESHOLD
 
-    # ADIM 2: Experience Replay Tamponunu Hazırla (Geçmişi Unutmama)
+    # ADIM 3: Experience Replay Tamponu & Batch Boyutundan Bağımsız Ağırlık
     if REPLAY_BUFFER_PATH.exists():
         replay_df = pd.read_csv(REPLAY_BUFFER_PATH)
     elif DEFAULT_CSV_PATH.exists():
@@ -280,7 +292,6 @@ def incremental_learn(
         X_replay = _encode_features(replay_sample, categories)
         y_replay = replay_sample[TARGET].astype(float)
 
-        # Geçmiş koruma testi (Retention kontrolü için alt küme)
         retention_eval_X = X_replay.iloc[: min(300, len(X_replay))]
         retention_eval_y = y_replay.iloc[: min(300, len(y_replay))]
         retention_before = float(
@@ -290,22 +301,28 @@ def incremental_learn(
             )
         )
 
-        # Yeni veri + Geçmiş deneyim havuzunu birleştir
-        X_train_inc = pd.concat([X_replay, X_new], ignore_index=True)
-        y_train_inc = pd.concat([y_replay, y_new], ignore_index=True)
+        # Batch boyutundan bağımsız gradyan payı normalizasyonu
+        effective_weight = max(
+            1.0,
+            float(new_data_weight) * (len(X_replay) / max(1, len(X_new_train))) * 0.35,
+        )
+
+        X_train_inc = pd.concat([X_replay, X_new_train], ignore_index=True)
+        y_train_inc = pd.concat([y_replay, y_new_train], ignore_index=True)
         weights = np.concatenate(
             [
                 np.ones(len(X_replay), dtype=float),
-                np.full(len(X_new), new_data_weight, dtype=float),
+                np.full(len(X_new_train), effective_weight, dtype=float),
             ]
         )
     else:
-        X_train_inc = X_new
-        y_train_inc = y_new
-        weights = np.full(len(X_new), new_data_weight, dtype=float)
+        effective_weight = float(new_data_weight)
+        X_train_inc = X_new_train
+        y_train_inc = y_new_train
+        weights = np.full(len(X_new_train), effective_weight, dtype=float)
         retention_before = None
 
-    # ADIM 3: Mevcut Ağaçların Üzerine Artımlı Eğitim (Incremental Boosting)
+    # ADIM 4: Mevcut Ağaçların Üzerine Artımlı Eğitim (Incremental Boosting)
     updated_model = xgb.XGBRegressor(
         n_estimators=n_new_trees,
         max_depth=5,
@@ -320,16 +337,19 @@ def incremental_learn(
         X_train_inc,
         y_train_inc,
         sample_weight=weights,
-        xgb_model=str(MODEL_PATH),  # <--- Mevcut beynin üzerine öğrenme anahtarı
+        xgb_model=str(MODEL_PATH),
         verbose=False,
     )
 
-    # v1'deki early_stopping sınırını kaldır ki yeni öğrenilen tüm ağaçlar aktif kullanılsın
+    # Tüm v1 + yeni eklenen ağaçların reload() sonrasında aktif kalmasını garantile
+    total_trees = len(updated_model.get_booster().get_dump())
     updated_model.get_booster().set_attr(best_iteration=None)
+    updated_model.n_estimators = total_trees
+    updated_model.set_params(n_estimators=total_trees)
 
-    # ADIM 4: Öğrenme Sonrası Performans & Unutma Kontrolü
-    post_preds = np.clip(updated_model.predict(X_new), 0, None)
-    post_mae = float(mean_absolute_error(y_new, post_preds))
+    # ADIM 5: Görmediği %20 Holdout Üzerinde Öğrenme Sonrası Performans & Unutma Kontrolü
+    post_preds = np.clip(updated_model.predict(X_new_eval), 0, None)
+    post_mae = float(mean_absolute_error(y_new_eval, post_preds))
 
     retention_after = None
     if not replay_df.empty:
@@ -340,9 +360,8 @@ def incremental_learn(
             )
         )
 
-    # ADIM 5: Yeni Versiyonu Kaydet ve Hafıza Tamponunu Güncelle
+    # ADIM 6: Yeni Versiyonu Kaydet ve Hafıza Tamponunu Tüm Yeni Veri İle Güncelle
     new_version = int(metadata.get("version", 1)) + 1
-    total_trees = len(updated_model.get_booster().get_dump())
 
     VERSIONS_DIR.mkdir(parents=True, exist_ok=True)
     updated_model.save_model(MODEL_PATH)
@@ -362,7 +381,10 @@ def incremental_learn(
 
     report = {
         "version": new_version,
-        "new_samples_learned": int(len(new_df)),
+        "new_samples_learned": int(len(new_train_df)),
+        "holdout_eval_samples": int(len(new_eval_df)),
+        "eval_split": eval_split,
+        "effective_sample_weight": round(effective_weight, 2),
         "drift_detected": drift_detected,
         "pre_update_mae": round(pre_mae, 2),
         "post_update_mae": round(post_mae, 2),

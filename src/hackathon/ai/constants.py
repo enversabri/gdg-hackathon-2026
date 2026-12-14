@@ -30,3 +30,26 @@ REPLAY_BUFFER_MAX_ROWS = 6000   # Geçmişi unutmamak için saklanan deneyim hav
 INCREMENTAL_TREES = 80          # Her yeni öğrenme turunda mevcut beynin üzerine eklenecek ağaç sayısı
 INCREMENTAL_LR = 0.08           # Yeni duruma hızlı uyum sağlamak için artımlı öğrenme hızı
 NEW_DATA_SAMPLE_WEIGHT = 5.0    # Yeni gelen gerçek veriye verilen öncelik katsayısı
+
+# ==============================================================================
+# İNSAN OKUNABİLİR ÖZELLİK ETİKETLERİ
+# ==============================================================================
+FEATURE_LABELS: dict[str, str] = {
+    "durak_id": "Durak Konumu",
+    "hat_id": "Otobüs Hattı",
+    "yon": "Sefer Yönü",
+    "universite_durumu": "Üniversite Takvimi",
+    "saat": "Saat Dilimi",
+    "haftanin_gunu": "Haftanın Günü",
+    "ay": "Ay / Mevsim",
+    "resmi_tatil": "Resmi Tatil",
+    "sicaklik_c": "Hava Sıcaklığı",
+    "yagis_orani": "Yağış Oranı",
+}
+
+GUN_ADLARI = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+AY_ADLARI = {
+    1: "Ocak", 2: "Şubat", 3: "Mart", 4: "Nisan",
+    5: "Mayıs", 6: "Haziran", 7: "Temmuz", 8: "Ağustos",
+    9: "Eylül", 10: "Ekim", 11: "Kasım", 12: "Aralık",
+}

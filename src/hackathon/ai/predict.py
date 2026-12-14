@@ -6,7 +6,8 @@ import numpy as np
 import pandas as pd
 import xgboost as xgb
 
-from .constants import DEFAULT_CSV_PATH, DRIFT_MAE_THRESHOLD, META_PATH, MODEL_PATH, TARGET
+from .constants import DRIFT_MAE_THRESHOLD, META_PATH, MODEL_PATH, TARGET
+from .drift import DriftGuard
 from .train import incremental_learn
 
 
@@ -27,17 +28,18 @@ class Predictor:
     ) -> None:
         self.model_path = Path(model_path)
         self.meta_path = Path(meta_path)
+        self.drift_guard = DriftGuard(meta_path=self.meta_path)
         self.reload()
 
     def reload(self) -> None:
         """Diskteki en güncel model versiyonunu ve metadata bilgilerini belleğe yükler."""
         if not self.model_path.exists():
             raise FileNotFoundError(
-                f"Model dosyası bulunamadı: {self.model_path}. Önce 'python -m src.ai.train' çalıştırın."
+                f"Model dosyası bulunamadı: {self.model_path}. Önce temel eğitimi (train_model) çalıştırın."
             )
         if not self.meta_path.exists():
             raise FileNotFoundError(
-                f"Metadata dosyası bulunamadı: {self.meta_path}. Önce 'python -m src.ai.train' çalıştırın."
+                f"Metadata dosyası bulunamadı: {self.meta_path}. Önce temel eğitimi (train_model) çalıştırın."
             )
 
         self.metadata: dict[str, Any] = json.loads(
@@ -51,6 +53,15 @@ class Predictor:
 
         self.model = xgb.XGBRegressor()
         self.model.load_model(self.model_path)
+
+        # Model güncellendiğinde DriftGuard'ın baz MAE referansını da senkronize et
+        base_mae = self.metadata.get("metrics", {}).get("mae")
+        if base_mae is not None and hasattr(self, "drift_guard"):
+            self.drift_guard.baseline_mae = float(base_mae)
+
+    def reset_drift_guard(self) -> None:
+        """Demo veya test sıfırlamalarında DriftGuard iç sayacını temizler."""
+        self.drift_guard.reset_state()
 
     def _prepare_dataframe(self, records: list[dict[str, Any]]) -> pd.DataFrame:
         """
@@ -208,32 +219,44 @@ class Predictor:
             }
 
         report = incremental_learn(df_obs)
-        self.reload()  # Yeni eğitilen versiyonu anında belleğe yükle
+        self.reload()
         return {
             "updated": True,
             **report,
         }
 
+    def observe_with_guard(
+        self,
+        observed_records: list[dict[str, Any]] | pd.DataFrame,
+        drift_guard: DriftGuard | None = None,
+    ) -> dict[str, Any]:
+        """
+        Korumalı Kapalı Devre Öğrenme (Outlier-Safe Closed-Loop Learning):
+        Kalıcı `self.drift_guard` durumu üzerinden ardışık gün/pencere takibi yapar;
+        geçici anomalileri (maç/konser) reddeder, yalnızca doğrulanan kavram
+        kaymasında (`CONCEPT_DRIFT`) temizlenmiş veriyle modeli günceller.
+        """
+        guard = drift_guard if drift_guard is not None else self.drift_guard
+        df_obs = (
+            observed_records.copy()
+            if isinstance(observed_records, pd.DataFrame)
+            else pd.DataFrame(observed_records)
+        )
+        preds = self.predict_batch(df_obs.to_dict(orient="records"))
+        analysis, clean_df = guard.evaluate(df_obs, preds)
 
-# ==============================================================================
-# TERMİNALDEN HIZLI DOĞRULAMA
-# ==============================================================================
-if __name__ == "__main__":
-    try:
-        predictor = Predictor()
-        print(f"Aktif Model Versiyonu: v{predictor.version}")
+        if not analysis.should_update:
+            return {
+                "updated": False,
+                "version": self.version,
+                "drift_analysis": analysis.to_dict(),
+            }
 
-        if DEFAULT_CSV_PATH.exists():
-            df = pd.read_csv(DEFAULT_CSV_PATH)
-            ornekler = df.sample(10, random_state=42).reset_index(drop=True)
-            tahminler = predictor.predict_batch(ornekler.to_dict(orient="records"))
-
-            print("\nRastgele 10 Kayıtta Gerçek vs. Tahmin:")
-            for row, pred in zip(ornekler.itertuples(), tahminler):
-                gercek = int(getattr(row, TARGET))
-                print(
-                    f"  {row.tarih} {row.saat:02d}:00 | {row.hat_id} {row.durak_id} "
-                    f"({row.yon:<5}) -> Gerçek: {gercek:>2}, Tahmin: {pred:>2}, Fark: {pred - gercek:+d}"
-                )
-    except FileNotFoundError as err:
-        print(f"Hata: {err}")
+        report = incremental_learn(clean_df)
+        self.reload()
+        guard.reset_state()
+        return {
+            "updated": True,
+            "drift_analysis": analysis.to_dict(),
+            **report,
+        }

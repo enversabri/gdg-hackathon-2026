@@ -17,10 +17,10 @@ from copy import deepcopy
 
 import pandas as pd
 
-from .constants import DEFAULT_CSV_PATH, LEARNING_LOG_PATH
-from .explainer import DemandExplainer
-from .predict import Predictor
-from .train import train_model
+from hackathon.ai.constants import DEFAULT_CSV_PATH, LEARNING_LOG_PATH
+from hackathon.ai.explainer import DemandExplainer
+from hackathon.ai.predict import Predictor
+from hackathon.ai.train import train_model
 
 
 def main() -> None:

@@ -19,52 +19,10 @@ from typing import Any
 
 import pandas as pd
 
-from src.ai.constants import STOPS_CSV_PATH
-from src.ai.explainer import DemandExplainer
-from src.ai.predict import Predictor
-
-# ==============================================================================
-# ERZİNCAN HAT VE ARAÇ FİLOSU SABİTLERİ
-# ==============================================================================
-ROUTE_CONFIGS: dict[str, dict[str, Any]] = {
-    "14B": {
-        "name": "14-B (Yalnızbağ Yerleşkesi - Ana Cadde - Merkez)",
-        "stops_from_campus": [
-            "D01", "D02", "D03", "D04", "D05", "D06", "D07", "D09", "D10", "D11", "D12"
-        ],
-        "headway_weekday_min": 8,   # Hafta içi 8 dk aralık (saatte ~7.5 -> 8 sefer)
-        "headway_weekend_min": 15,  # Hafta sonu 15 dk aralık (saatte 4 sefer)
-        "route_length_km": 16.5,    # Tek yön hat uzunluğu (km)
-    },
-    "14A": {
-        "name": "14-A (Yalnızbağ Yerleşkesi - Dörtyol - Güney Mahalleleri)",
-        "stops_from_campus": [
-            "D01", "D02", "D13", "D14", "D07", "D08", "D15", "D16", "D17", "D18", "D19", "D20"
-        ],
-        "headway_weekday_min": 15,  # Hafta içi 15 dk aralık (saatte 4 sefer)
-        "headway_weekend_min": 20,  # Hafta sonu 20 dk aralık (saatte 3 sefer)
-        "route_length_km": 18.0,    # Tek yön hat uzunluğu (km)
-    },
-}
-
-BUS_SPECS: dict[str, dict[str, Any]] = {
-    "midibus": {
-        "label": "Midibüs (45 Kişilik)",
-        "capacity": 45,
-        "comfortable_limit": 30,    # Saat içi yığılma dahil güvenli eşik
-        "fuel_l_per_100km": 24.0,   # Şehir içi ortalama yakıt tüketimi
-    },
-    "standard": {
-        "label": "Standart Otobüs (90 Kişilik)",
-        "capacity": 90,
-        "comfortable_limit": 58,    # Pik seferde durakta yolcu bırakmama eşiği
-        "fuel_l_per_100km": 38.0,   # 12m solo belediye otobüsü tüketimi
-    },
-}
-
-DIESEL_PRICE_TL = 44.50          # Güncel motorin litre fiyatı (TL)
-PEAK_WAVE_CONCENTRATION = 2.35   # Ders/mesai zili öncesi tek seferdeki yolcu yoğunlaşma katsayısı
-
+from hackathon.ai.constants import STOPS_CSV_PATH
+from hackathon.ai.explainer import DemandExplainer
+from hackathon.ai.predict import Predictor
+from .constants import *
 
 # ==============================================================================
 # VERİ YAPILARI (SCHEMAS)
@@ -78,6 +36,7 @@ class StopLoadAnalysis:
     estimated_alighting: int
     cumulative_onboard: int
     load_per_planned_bus: float
+    peak_bus_load: float
     status: str
 
 
@@ -96,6 +55,7 @@ class HourlyOptimizationResult:
     baseline_vehicle: str
     baseline_capacity: int
     baseline_stranded_passengers: int
+    baseline_overcrowded_passengers: int
     baseline_fuel_liters: float
     baseline_cost_tl: float
     # AI Destekli Dinamik Plan
@@ -105,10 +65,12 @@ class HourlyOptimizationResult:
     ai_vehicle_label: str
     ai_capacity: int
     ai_stranded_passengers: int
+    ai_overcrowded_passengers: int
     ai_fuel_liters: float
     ai_cost_tl: float
     # Karşılaştırma & Kazanım
     prevented_stranded: int
+    prevented_overcrowding: int
     fuel_saved_liters: float
     cost_saved_tl: float
     decision_summary: str
@@ -239,6 +201,7 @@ class FleetOptimizer:
                     estimated_alighting=alighting,
                     cumulative_onboard=cumulative_onboard,
                     load_per_planned_bus=avg_load_per_bus,
+                    peak_bus_load=round(peak_bus_load, 1),
                     status=st_label,
                 )
             )
@@ -260,6 +223,7 @@ class FleetOptimizer:
         peak_single_bus_load = peak_onboard * peak_bus_share
         baseline_capacity = baseline_trips * std_spec["capacity"]
         baseline_stranded = max(0, int(math.ceil(peak_single_bus_load - std_spec["capacity"])))
+        baseline_overcrowded = max(0, int(math.ceil(peak_single_bus_load - std_spec["comfortable_limit"])))
         baseline_fuel = round(baseline_trips * km * (std_spec["fuel_l_per_100km"] / 100), 2)
         baseline_cost = round(baseline_fuel * DIESEL_PRICE_TL, 2)
 
@@ -274,15 +238,22 @@ class FleetOptimizer:
             ai_capacity = ai_trips * std_spec["capacity"]
             ai_fuel = round(ai_trips * km * (std_spec["fuel_l_per_100km"] / 100), 2)
             ai_peak_share = min(1.0, (1.0 / ai_trips) * PEAK_WAVE_CONCENTRATION)
-            ai_stranded = max(0, int(math.ceil((peak_onboard * ai_peak_share) - std_spec["capacity"])))
-            prevented = max(
-                baseline_stranded - ai_stranded,
-                int(round((peak_single_bus_load - std_spec["comfortable_limit"]) * 0.75)),
-            )
-            decision_summary = (
-                f"KRİTİK TALEP: En yoğun seferde doluluk {peak_single_bus_load:.0f} yolcuya ulaşıyor. "
-                f"+{extra_trips} ek sefer atanarak ~{prevented} yolcunun durakta kalması önlendi."
-            )
+            ai_peak_bus_load = peak_onboard * ai_peak_share
+            ai_stranded = max(0, int(math.ceil(ai_peak_bus_load - std_spec["capacity"])))
+            ai_overcrowded = max(0, int(math.ceil(ai_peak_bus_load - std_spec["comfortable_limit"])))
+            prevented_stranded = max(0, baseline_stranded - ai_stranded)
+            prevented_overcrowding = max(0, baseline_overcrowded - ai_overcrowded)
+
+            if prevented_stranded > 0:
+                decision_summary = (
+                    f"KAPASİTE AŞIMI ÖNLENDİ: Pik sefer doluluğu {peak_single_bus_load:.0f} -> "
+                    f"{ai_peak_bus_load:.0f} yolcuya düşürüldü; {prevented_stranded} yolcunun durakta kalması önlendi."
+                )
+            else:
+                decision_summary = (
+                    f"SİKIŞIKLIK ÖNLENDİ: Pik sefer doluluğu {peak_single_bus_load:.0f} -> "
+                    f"{ai_peak_bus_load:.0f} yolcuya indirilerek {prevented_overcrowding} yolcunun aşırı sıkışıklığı önlendi."
+                )
         elif peak_single_bus_load <= mid_spec["comfortable_limit"]:
             # Sakin saat: Büyük otobüs yerine 45 kişilik Midibüs ile yakıt tasarrufu
             extra_trips = 0
@@ -292,9 +263,11 @@ class FleetOptimizer:
             ai_capacity = ai_trips * mid_spec["capacity"]
             ai_fuel = round(ai_trips * km * (mid_spec["fuel_l_per_100km"] / 100), 2)
             ai_stranded = max(0, int(math.ceil(peak_single_bus_load - mid_spec["capacity"])))
-            prevented = 0
+            ai_overcrowded = max(0, int(math.ceil(peak_single_bus_load - mid_spec["comfortable_limit"])))
+            prevented_stranded = 0
+            prevented_overcrowding = 0
             decision_summary = (
-                f"TASARRUF MODU: Sefer başı pik talep {peak_single_bus_load:.1f} yolcu. "
+                f"TASARRUF MODU: Pik sefer talebi {peak_single_bus_load:.1f} yolcu. "
                 f"Standart otobüs yerine Midibüs atanarak yakıtta %36.8 tasarruf sağlandı."
             )
         else:
@@ -306,9 +279,11 @@ class FleetOptimizer:
             ai_capacity = ai_trips * std_spec["capacity"]
             ai_fuel = baseline_fuel
             ai_stranded = baseline_stranded
-            prevented = 0
+            ai_overcrowded = baseline_overcrowded
+            prevented_stranded = 0
+            prevented_overcrowding = 0
             decision_summary = (
-                f"DENGELİ SEFER: Sefer başı pik {peak_single_bus_load:.1f} yolcu ile standart otobüs optimum."
+                f"DENGELİ SEFER: Pik sefer {peak_single_bus_load:.1f} yolcu ile standart otobüs optimum."
             )
 
         ai_cost = round(ai_fuel * DIESEL_PRICE_TL, 2)
@@ -326,6 +301,7 @@ class FleetOptimizer:
             baseline_vehicle=f"{baseline_trips}x Standart Otobüs",
             baseline_capacity=baseline_capacity,
             baseline_stranded_passengers=baseline_stranded,
+            baseline_overcrowded_passengers=baseline_overcrowded,
             baseline_fuel_liters=baseline_fuel,
             baseline_cost_tl=baseline_cost,
             ai_trips=ai_trips,
@@ -334,9 +310,11 @@ class FleetOptimizer:
             ai_vehicle_label=ai_vehicle_label,
             ai_capacity=ai_capacity,
             ai_stranded_passengers=ai_stranded,
+            ai_overcrowded_passengers=ai_overcrowded,
             ai_fuel_liters=ai_fuel,
             ai_cost_tl=ai_cost,
-            prevented_stranded=prevented,
+            prevented_stranded=prevented_stranded,
+            prevented_overcrowding=prevented_overcrowding,
             fuel_saved_liters=round(baseline_fuel - ai_fuel, 2),
             cost_saved_tl=round(baseline_cost - ai_cost, 2),
             decision_summary=decision_summary,
@@ -372,7 +350,7 @@ class FleetOptimizer:
                 resmi_tatil=resmi_tatil,
                 sicaklik_c=sicaklik_c,
                 yagis_orani=yagis_orani,
-                include_shap=False,  # Günlük taramada hız için SHAP kapalı
+                include_shap=False,
             )
             hourly_results.append(res)
 
@@ -385,6 +363,7 @@ class FleetOptimizer:
         base_stranded = sum(r.baseline_stranded_passengers for r in hourly_results)
         ai_stranded = sum(r.ai_stranded_passengers for r in hourly_results)
         prevented_total = sum(r.prevented_stranded for r in hourly_results)
+        prevented_overcrowding_total = sum(r.prevented_overcrowding for r in hourly_results)
 
         base_fuel = round(sum(r.baseline_fuel_liters for r in hourly_results), 2)
         ai_fuel = round(sum(r.ai_fuel_liters for r in hourly_results), 2)
@@ -405,6 +384,7 @@ class FleetOptimizer:
             "baseline_stranded_passengers": base_stranded,
             "ai_stranded_passengers": ai_stranded,
             "prevented_stranded_passengers": prevented_total,
+            "prevented_overcrowded_passengers": prevented_overcrowding_total,
             "baseline_fuel_liters": base_fuel,
             "ai_fuel_liters": ai_fuel,
             "daily_fuel_saved_liters": fuel_saved,
@@ -412,66 +392,3 @@ class FleetOptimizer:
             "monthly_projected_savings_tl": round(daily_cost_saved * 30, 2),
             "hourly_plan": [asdict(r) for r in hourly_results],
         }
-
-
-# ==============================================================================
-# TERMİNALDEN CANLI FİLO & BÜTÇE OPTİMİZASYONU TESTİ
-# ==============================================================================
-if __name__ == "__main__":
-    optimizer = FleetOptimizer()
-
-    print("=" * 84)
-    print("ERZİNCAN AKILLI FİLO OPTİMİZASYONU — TEK SAAT DARBOĞAZ ANALİZİ")
-    print("Senaryo: 14-A Hattı | Sabah 08:00 | Kampüse Gidiş | Erzincan Ayazı (-6.0°C)")
-    print("=" * 84)
-
-    saatlik = optimizer.optimize_route_hour(
-        hat_id="14A",
-        yon="gidis",
-        saat=8,
-        haftanin_gunu=0,
-        ay=12,
-        universite_durumu="normal",
-        resmi_tatil=0,
-        sicaklik_c=-6.0,
-        yagis_orani=0.60,
-        include_shap=True,
-    )
-
-    print(f"\nToplam Hat Talebi      : {saatlik.total_boarding_demand} yolcu (Pik araç içi: {saatlik.peak_onboard_load} yolcu)")
-    print(f"En Yoğun Darboğaz Durak: {saatlik.bottleneck_stop_id} ({saatlik.bottleneck_stop_name})")
-    print("SHAP Darboğaz Nedenleri:")
-    for neden in saatlik.bottleneck_reasons:
-        print(f"  • {neden}")
-
-    print("\nMevcut Tarife vs. AI Kararı:")
-    print(f"  • Mevcut Plan : {saatlik.baseline_vehicle} (Kapasite: {saatlik.baseline_capacity}, Durakta Kalan: {saatlik.baseline_stranded_passengers} yolcu)")
-    print(f"  • AI Önerisi  : {saatlik.ai_vehicle_label} (Kapasite: {saatlik.ai_capacity}, Durakta Kalan: {saatlik.ai_stranded_passengers} yolcu)")
-    print(f"  • Karar Özeti : {saatlik.decision_summary}")
-
-    print("\nDurak Durak Doluluk Akışı:")
-    for s in saatlik.stop_breakdown:
-        print(
-            f"  {s['order']:02d}. {s['durak_id']} {s['durak_adi']:<28} | "
-            f"Binen: +{s['predicted_boarding']:>2} | Araç İçi: {s['cumulative_onboard']:>3} | "
-            f"Sefer Başı: {s['load_per_planned_bus']:>4.1f} -> {s['status']}"
-        )
-
-    print("\n" + "=" * 84)
-    print("GÜN BOYU (07:00 - 22:00) FİLO & YAKIT TASARRUFU SİMÜLASYONU (14-B Hattı)")
-    print("=" * 84)
-    gunluk_rapor = optimizer.simulate_daily_fleet(
-        hat_id="14B",
-        yon="gidis",
-        haftanin_gunu=2,
-        ay=11,
-        universite_durumu="normal",
-        sicaklik_c=6.0,
-        yagis_orani=0.1,
-    )
-    print(f"Günlük Toplam Yolcu         : {gunluk_rapor['total_predicted_passengers']} yolcu")
-    print(f"Midibüse Geçilen Sakin Saat : {gunluk_rapor['midibus_offpeak_hours']} saat dilimi")
-    print(f"Eklenen Pik Ek Sefer        : +{gunluk_rapor['extra_peak_trips_added']} sefer")
-    print(f"Kurtarılan Yolcu (Mağduriyet): {gunluk_rapor['prevented_stranded_passengers']} yolcu")
-    print(f"Günlük Yakıt Tasarrufu      : {gunluk_rapor['daily_fuel_saved_liters']} Litre ({gunluk_rapor['daily_cost_saved_tl']} TL/gün)")
-    print(f"Aylık Tahmini Tasarruf (Tek Yön): {gunluk_rapor['monthly_projected_savings_tl']:,.2f} TL/ay")
