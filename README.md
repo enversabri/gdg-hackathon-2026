@@ -1,68 +1,95 @@
-<<<<<<< HEAD
-# Erzincan Akıllı Ulaşım
+# ANTİ-MÜHENDİSLER
+
+**Hackathon'26 · Takım 14**
+GDG on Campus Erzincan Binali Yıldırım Üniversitesi · 14 Aralık 2026
+
+## Proje
+
+### Erzincan Akıllı Ulaşım
 
 Erzincan'ın üniversite–merkez hatları **14-A** ve **14-B** için yolcu yoğunluğu tahmini ve sefer planlama sistemi.
 
-- **Yolculara:** Bindikleri durakta, seçtikleri saatte otobüsün ne kadar dolu geleceğini gösterir.
-- **Belediyeye:** Hangi saatte ek sefer gerektiğini, hangi saatlerde midibüsün yettiğini ve kalkış dakikalarının nasıl kaydırılabileceğini önerir.
+- **Yolcu için:** Bindiği durakta, seçtiği saatte otobüsün ne kadar dolu geleceğini binmeden önce gösterir. Soğuk havada evden ne zaman çıkması gerektiğini hesaplar.
+- **Belediye için:** Günün hangi saatlerinde ek sefer gerektiğini, hangi saatlerde midibüsün yettiğini ve kalkış dakikalarının nasıl kaydırılabileceğini öneri listesi olarak sunar; yakıt etkisini hesaplar.
 
-> **Önemli:** Bu sürüm **sentetik (üretilmiş) veri** ile çalışır. Veri; belediyenin 14-B hat bilgileri, MGM iklim istatistikleri ve resmi tatil takvimi esas alınarak `data/generator.py` ile üretilir. Tahminler ve tasarruf rakamları gerçek bilet verisiyle henüz doğrulanmamıştır.
+Tahminler, saat, gün, akademik dönem, resmi tatil ve hava durumunu birlikte değerlendiren bir XGBoost modelinden gelir. Her tahminin gerekçesi SHAP ile açıklanır. Sahadan gerçek yolcu sayıları geldikçe model kendini günceller.
+
+> **Not:** Bu sürüm **sentetik veri** ile çalışır. Veri; belediyenin 14-B hat bilgileri, MGM iklim istatistikleri ve resmi tatil takvimi esas alınarak `data/generator.py` ile üretilmiştir. Tahminler ve tasarruf rakamları gerçek bilet verisiyle henüz doğrulanmamıştır.
+
+### Öne çıkan özellikler
+
+**Yolcu sayfası** (`/`)
+- **Otomatik doldurma:** Saat, gün, takvim ve seçilen saatin hava tahmini (Open-Meteo) otomatik gelir.
+- **Sefer doluluğu:** Her seferin seçilen duraktaki tahmini doluluğu: *oturacak yer var*, *ayakta*, *çok kalabalık*, *araç dolu*. Kalabalık seferde daha rahat bir sefer önerilir.
+- **Soğuk hava önerisi:** Hava 5°C'nin altındaysa bir pencere açılır. Evden en geç ne zaman çıkılacağını canlı geri sayımla gösterir. Kapalı durakta beklemenin, açık durakta uzun bekleme varsa yakındaki kapalı durağa geçmenin önerisini yapar.
+- **Görsel özet:** Güzergâh boyunca doluluk şeridi, renkli harita, durağın gün boyu yoğunluğu ve tahmini etkileyen faktörler.
+- **Mobil uyum:** Telefonda tam kullanılabilir.
+
+**Yönetim paneli** (`/ui/admin.html`)
+- **Günün önerileri:** Önce karar gelir: *"07:00–09:00 · 1 ek sefer ekleyin"*, *"19:00–23:00 · Midibüse geçin"*, *"Yedek araç gerekiyor"*. Her önerinin gerekçesi ve etkisi (yolcu, yakıt) yanında yazar.
+- **Seçili saat ayrıntısı:** Harita, kalkış çizelgesi (mevcut tarife ve önerilen plan), durak bazında yük ve faktörler.
+- **Otobüsler:** Araç kayıtları ve bakım takibi. Kayıtlı araç sayısı, önerilen planın filo sınırını belirler.
+- **Geçmiş:** Yüklenen gerçek sayımlar ile tahminlerin günlük karşılaştırması.
+- **Model:** Model başarısı, faktör önemleri, talep değişimi takibi; CSV ile gerçek veri yükleyip modeli güncelleme.
+
+### Kullanılan teknolojiler
+
+| Katman | Teknoloji |
+|---|---|
+| Tahmin modeli | XGBoost, scikit-learn, pandas, NumPy |
+| Açıklanabilirlik | TreeSHAP (XGBoost yerleşik) |
+| API | FastAPI, Uvicorn, Pydantic |
+| Veritabanı | SQLite |
+| Arayüz | HTML, Tailwind CSS, Leaflet + OpenStreetMap |
+| Dış servisler | Open-Meteo (hava), Nager.Date (resmi tatil) |
+
+## Takım
+- _Ad Soyad — görev_
+- _Ad Soyad — görev_
+- _Ad Soyad — görev_
+
+## Çalıştırma
+
+**Gereksinimler:** Python 3.10 veya üzeri (3.12 ile test edildi). İnternet bağlantısı önerilir; hava durumu, harita ve sayfa stilleri internetten yüklenir.
+
+Proje kök dizininde:
+
+```bash
+# 1. Sanal ortam
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+
+# 2. Bağımlılıklar
+pip install -r requirements.txt
+pip install -e .                     # pyproject.toml yoksa: export PYTHONPATH=src
+
+# 3. Sentetik veriyi üret ve modeli eğit
+python data/generator.py
+python -m hackathon.ai.train
+
+# 4. Sunucuyu başlat
+uvicorn hackathon.api.app:app --reload
+```
+
+> Sunucuyu mutlaka **proje kök dizininden** başlatın; model ve veri yolları bu dizine göre çözümlenir.
+
+| Adres | İçerik |
+|---|---|
+| http://127.0.0.1:8000/ | Yolcu sayfası |
+| http://127.0.0.1:8000/ui/login.html | Yönetici girişi — kullanıcı adı `admin`, şifre `admin123` |
+| http://127.0.0.1:8000/docs | API belgeleri (Swagger) |
+
+**Testler:**
+
+```bash
+pytest tests/test_api.py
+```
+
+Telefonda denemek için sunucuyu `uvicorn hackathon.api.app:app --host 0.0.0.0` ile başlatıp aynı ağdaki telefondan `http://<bilgisayarın-IP-adresi>:8000/` adresini açın.
 
 ---
 
-## İçindekiler
-
-1. [Özellikler](#özellikler)
-2. [Proje yapısı](#proje-yapısı)
-3. [Gereksinimler](#gereksinimler)
-4. [Kurulum](#kurulum)
-5. [Çalıştırma](#çalıştırma)
-6. [Sayfalar ve giriş bilgileri](#sayfalar-ve-giriş-bilgileri)
-7. [API uç noktaları](#api-uç-noktaları)
-8. [Veri dosyaları](#veri-dosyaları)
-9. [Yapılandırma](#yapılandırma)
-10. [Nasıl çalışıyor?](#nasıl-çalışıyor)
-11. [Varsayımlar ve sınırlamalar](#varsayımlar-ve-sınırlamalar)
-12. [Testler](#testler)
-13. [Sorun giderme](#sorun-giderme)
-
----
-
-## Özellikler
-
-### Yolcu sayfası (`/`)
-- **Otomatik doldurma:** Saat, gün, ay, resmi tatil ve akademik dönem otomatik gelir. Sıcaklık ve yağış, seçilen gün ve saatin hava tahmininden (Open-Meteo) alınır.
-- **Sefer doluluğu:** Seçilen duraktan geçen her seferin tahmini doluluğu: *oturacak yer var*, *ayakta yolculuk*, *çok kalabalık* veya *araç dolu*. Kalabalık bir sefer varsa daha rahat bir sefer önerilir.
-- **Soğuk hava kartı:** Hava 5°C'nin altındayken seçilen sefer için evden en geç ne zaman çıkılması gerektiğini hesaplar; sefer şu anki saate denk geliyorsa canlı geri sayım gösterir. Kapalı durakta erken gelip beklenebileceğini söyler. Açık durakta uzun bekleme olacaksa, aynı otobüsün geçtiği ve zamanında ulaşılabilen bir kapalı durağı önerir. Yürüme süresini kullanıcı girer.
-- **Güzergâh şeridi ve harita:** En kalabalık seferin sonraki duraklardaki doluluğu, renkli bir şerit ve harita üzerinde gösterilir.
-- **Gün boyu yoğunluk:** Seçilen durakta saat saat tahmini biniş; en yoğun ve en sakin saat.
-- **Tahmini etkileyen faktörler:** Saat, durak, hava gibi her etkenin tahmine katkısı (SHAP).
-- **Hat yoğunluğu:** Hattın gün boyunca her saatteki en kalabalık seferi.
-
-### Yönetim paneli (`/ui/admin.html`)
-- **Panel:**
-  - Mevcut tarife ile önerilen planın karşılaştırması: durakta kalan yolcu, en kalabalık sefer, ek sefer ya da midibüs önerisi, yakıt farkı.
-  - Durak bazında araç yükü ve hat haritası.
-  - Kalkış çizelgesi: mevcut tarife ve yoğunluğa göre kaydırılmış dakikalar.
-  - 07:00–22:00 günlük plan ve aylık yakıt projeksiyonu.
-- **Duraklar:** Her durakta saatlik biniş, iniş ve araçtaki yolcu sayısı.
-- **Otobüsler:** Araç kayıtları (SQLite): ekleme, düzenleme, durum değiştirme, silme ve bakım takibi. Kayıtlı araç sayısı, önerilen planın filo sınırını belirler.
-- **Geçmiş:** Yüklenen gerçek biniş sayılarının model tahminiyle günlük karşılaştırması.
-- **Model:**
-  - Model başarısı ve faktör önem düzeyleri.
-  - Talep değişimi takibi.
-  - CSV ile gerçekleşen yolcu verisi yükleyip modeli güncelleme.
-  - Sürümler, öğrenme geçmişi, yeniden yükleme ve sıfırdan eğitim.
-
-### Tahmin ve planlama çekirdeği
-- **Talep tahmini:** XGBoost ile durak ve saat bazında biniş tahmini.
-- **Açıklanabilirlik:** TreeSHAP ile her tahminin gerekçesi.
-- **Sürekli öğrenme:** Yeni veri geldiğinde model sıfırdan eğitilmez, üzerine yeni ağaçlar eklenir. Eski verinin unutulmaması için deneyim havuzu (replay buffer) kullanılır.
-- **Talep değişimi koruması:** Tek günlük sıçramalar (maç, konser) yok sayılır; model yalnızca birden fazla günde tutarlı değişim görülürse güncellenir.
-- **Filo optimizasyonu:** Filo büyüklüğü ve tur süresi sınırları içinde ek sefer önerir; sakin saatlerde midibüs önerir.
-- **Dinamik kalkış çizelgesi:** Ders ve mesai zili yığılmasına göre kalkış dakikalarını kaydırır.
-
----
+# Teknik ayrıntılar
 
 ## Proje yapısı
 
@@ -105,101 +132,34 @@ Hackathon/
 
 ---
 
-## Gereksinimler
+## Nasıl çalışıyor?
 
-- **Python 3.10 veya üzeri** (3.12 ve 3.13 ile test edildi)
-- Python paketleri (`requirements.txt`):
+1. **Biniş tahmini.** XGBoost modeli; durak, hat, yön, saat, gün, ay, akademik dönem, resmi tatil, sıcaklık ve yağışa göre o saatte duraktan kaç yolcunun bineceğini tahmin eder.
 
-| Paket | En düşük sürüm | Kullanım |
-|---|---|---|
-| xgboost | 2.0 | Tahmin modeli |
-| scikit-learn | 1.3 | Veri bölme ve metrikler |
-| pandas | 2.0 | Veri işleme |
-| numpy | 1.24 | Sayısal hesaplama |
-| fastapi | 0.110 | API |
-| uvicorn | 0.27 | Sunucu |
-| pydantic | 2.5 | Veri doğrulama |
-| pytest | 8.0 | Testler |
-| httpx | 0.27 | Test istemcisi |
+2. **Araç içi yük.** Duraklar güzergâh sırasıyla dolaşılır. Her durakta tahmini binenler eklenir, inenler çıkarılır: kampüse gidişte %6, merkeze dönüşte %16. Böylece saatlik araç içi birikim bulunur.
 
-- **İnternet bağlantısı** (isteğe bağlı ama önerilir):
+3. **Sefer başına dağılım.** Yolcular saat içine eşit yayılmaz; ders ve mesai zili öncesi yığılma olur. Saatlik yük, bu geliş eğrisine göre seferlere paylaştırılır; en kalabalık seferin yükü buradan çıkar. Yolcu sayfası, yönetim paneli ve optimizer aynı hesabı kullanır.
 
-| Servis | Kullanım | Bağlantı yoksa |
-|---|---|---|
-| Open-Meteo | Hava tahmini | Sıcaklık ve yağış elle girilir |
-| Nager.Date | Resmi tatiller | Yalnızca sabit tarihli tatiller bilinir |
-| Tailwind CDN | Sayfa stilleri | Sayfalar stilsiz görünür |
-| Leaflet CDN ve OpenStreetMap | Harita | "Harita yüklenemedi" yazar |
+4. **Doluluk seviyesi** (standart otobüs):
 
-Sayfanın geri kalanı internet olmadan da çalışır.
+   | Seviye | Koşul |
+   |---|---|
+   | Oturacak yer var | ≤ 32 yolcu |
+   | Ayakta | 33–58 yolcu |
+   | Çok kalabalık | 59–90 yolcu |
+   | Araç dolu | > 90 yolcu |
 
----
+5. **Önerilen plan.**
+   - Önce yalnızca kalkış dakikalarını kaydırmak denenir.
+   - Yolcu durakta kalıyorsa ya da konfor sınırı 10 kişiden fazla aşılıyorsa, filonun izin verdiği kadar ek sefer eklenir. Saatlik en fazla sefer = araç sayısı × 60 / tur süresi.
+   - Sakin saatlerde, en kalabalık sefer 30 yolcuyu geçmiyorsa midibüs önerilir.
+   - Otobüsler sekmesine kayıtlı ve bakımda olmayan araç sayısı mevcut tarifeyi çalıştırmaya yetiyorsa, filo sınırı olarak o sayı kullanılır; yetmiyorsa kaydın eksik olduğu varsayılıp varsayılan filo alınır.
 
-## Kurulum
-
-Proje kök dizininde (`Hackathon/`):
-
-```bash
-# 1. Sanal ortam (önerilir)
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-
-# 2. Bağımlılıklar
-pip install -r requirements.txt
-
-# 3. Paketi geliştirme modunda kur (pyproject.toml varsa)
-pip install -e .
-#    pyproject.toml yoksa her komutta PYTHONPATH=src kullanın:
-#    export PYTHONPATH=src           # Windows: set PYTHONPATH=src
-
-# 4. Sentetik veriyi üret
-python data/generator.py
-#    -> data/erzincan_14ab_veri.csv (100.000 satır) ve data/duraklar_14ab.csv
-
-# 5. Temel modeli eğit
-python -m hackathon.ai.train
-#    -> models/xgb_demand.json, models/metadata.json, models/replay_buffer.csv ...
-```
-
-Generator seçenekleri:
-
-```bash
-python data/generator.py --satir 200000 --tohum 7
-```
-
----
-
-## Çalıştırma
-
-```bash
-uvicorn hackathon.api.app:app --reload
-```
-
-> Sunucuyu mutlaka **proje kök dizininden** başlatın. Model ve veri yolları (`models/`, `data/`) bu dizine göre çözümlenir.
-
-| Adres | İçerik |
-|---|---|
-| http://127.0.0.1:8000/ | Yolcu sayfası |
-| http://127.0.0.1:8000/ui/login.html | Yönetici girişi |
-| http://127.0.0.1:8000/docs | API belgeleri (Swagger) |
-
-Model henüz eğitilmemişse sunucu yine açılır; `/api/health` uç noktası `model_missing` döner. Model, yönetim panelindeki **Model → Sıfırdan eğit** düğmesiyle eğitilebilir.
-
----
-
-## Sayfalar ve giriş bilgileri
-
-**Yönetici girişi:**
-
-| Kullanıcı adı | Şifre |
-|---|---|
-| `admin` | `admin123` |
-
-Giriş bilgileri `src/hackathon/api/config.py` dosyasında sabittir. Demo amaçlıdır; gerçek kullanımda değiştirilmelidir.
-
-- Oturum 8 saat geçerlidir.
-- Oturum jetonu imzalıdır, sunucu yeniden başlasa da geçerli kalır.
-- "Beni hatırla" işaretlenirse oturum tarayıcı kapansa da sürer.
+6. **Sürekli öğrenme.**
+   - Yüklenen gözlemler o anki tahminle karşılaştırılır.
+   - Sapma tek bir günde görülüyorsa geçici kabul edilir.
+   - Birden fazla günde aynı yönde sürüyorsa, uç değerler ayıklanıp mevcut modelin üzerine yeni ağaçlar eklenir.
+   - Eski verinin unutulmadığı, ayrılmış bir eski veri örneği üzerinde kontrol edilir.
 
 ---
 
@@ -370,37 +330,6 @@ Dosya yoksa temmuz, ağustos ve eylülün ilk yarısı tatil, diğer günler nor
 
 ---
 
-## Nasıl çalışıyor?
-
-1. **Biniş tahmini.** XGBoost modeli; durak, hat, yön, saat, gün, ay, akademik dönem, resmi tatil, sıcaklık ve yağışa göre o saatte duraktan kaç yolcunun bineceğini tahmin eder.
-
-2. **Araç içi yük.** Duraklar güzergâh sırasıyla dolaşılır. Her durakta tahmini binenler eklenir, inenler çıkarılır: kampüse gidişte %6, merkeze dönüşte %16. Böylece saatlik araç içi birikim bulunur.
-
-3. **Sefer başına dağılım.** Yolcular saat içine eşit yayılmaz; ders ve mesai zili öncesi yığılma olur. Saatlik yük, bu geliş eğrisine göre seferlere paylaştırılır; en kalabalık seferin yükü buradan çıkar. Yolcu sayfası, yönetim paneli ve optimizer aynı hesabı kullanır.
-
-4. **Doluluk seviyesi** (standart otobüs):
-
-   | Seviye | Koşul |
-   |---|---|
-   | Oturacak yer var | ≤ 32 yolcu |
-   | Ayakta | 33–58 yolcu |
-   | Çok kalabalık | 59–90 yolcu |
-   | Araç dolu | > 90 yolcu |
-
-5. **Önerilen plan.**
-   - Önce yalnızca kalkış dakikalarını kaydırmak denenir.
-   - Yolcu durakta kalıyorsa ya da konfor sınırı 10 kişiden fazla aşılıyorsa, filonun izin verdiği kadar ek sefer eklenir. Saatlik en fazla sefer = araç sayısı × 60 / tur süresi.
-   - Sakin saatlerde, en kalabalık sefer 30 yolcuyu geçmiyorsa midibüs önerilir.
-   - Otobüsler sekmesine kayıtlı ve bakımda olmayan araç sayısı mevcut tarifeyi çalıştırmaya yetiyorsa, filo sınırı olarak o sayı kullanılır; yetmiyorsa kaydın eksik olduğu varsayılıp varsayılan filo alınır.
-
-6. **Sürekli öğrenme.**
-   - Yüklenen gözlemler o anki tahminle karşılaştırılır.
-   - Sapma tek bir günde görülüyorsa geçici kabul edilir.
-   - Birden fazla günde aynı yönde sürüyorsa, uç değerler ayıklanıp mevcut modelin üzerine yeni ağaçlar eklenir.
-   - Eski verinin unutulmadığı, ayrılmış bir eski veri örneği üzerinde kontrol edilir.
-
----
-
 ## Varsayımlar ve sınırlamalar
 
 - **Veri sentetiktir.** Model, generator'daki kuralları öğrenir. Gerçek bilet verisiyle doğrulanmamıştır.
@@ -444,18 +373,3 @@ Gerçek `models/` klasörüne ve `data/rota.db` dosyasına dokunmazlar.
 | Harita görünmüyor | Leaflet ve OpenStreetMap için internet bağlantısı gerekir. |
 | Testlerde `httpx` uyarısı | Starlette'in yeni sürümü `httpx2` önerir; uyarı zararsızdır, `pip install httpx2` ile giderilebilir. |
 | Veri ölçeği değişti, sapma uyarıları anlamsız | Generator'ı değiştirdikten sonra modeli yeniden eğitin ve `data/rota.db` dosyasını silin. |
-=======
-# ANTİ-MÜHENDİSLER
-
-**Hackathon'26 · Takım 14**
-GDG on Campus Erzincan Binali Yıldırım Üniversitesi · 14 Aralık 2026
-
-## Proje
-_Proje adı ve kısa açıklama buraya._
-
-## Takım
-- 
-
-## Çalıştırma
-_Kurulum ve çalıştırma adımları buraya._
->>>>>>> 1e7d2ccad8c1f5dc5fa12dd6cc6ebb46ac5c3d86
