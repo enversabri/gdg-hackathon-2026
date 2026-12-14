@@ -28,14 +28,9 @@ class Settings:
     admin_api_key: str | None = field(
         default_factory=lambda: os.getenv("HACKATHON_ADMIN_API_KEY") or None
     )
-    # Yönetici paneli girişi (login.html). Şifre tanımlı değilse ve API anahtarı da
-    # yoksa sistem "geliştirme modunda" çalışır: giriş her bilgiyle kabul edilir.
-    admin_username: str = field(
-        default_factory=lambda: os.getenv("HACKATHON_ADMIN_USER", "admin")
-    )
-    admin_password: str | None = field(
-        default_factory=lambda: os.getenv("HACKATHON_ADMIN_PASSWORD") or None
-    )
+    # Yönetici paneli girişi (login.html): sabit kullanıcı adı ve şifre.
+    admin_username: str = "admin"
+    admin_password: str = "admin123"
     token_ttl_minutes: int = int(os.getenv("HACKATHON_TOKEN_TTL_MIN", "480"))
 
     cors_origins: list[str] = field(

@@ -87,10 +87,13 @@ def build_occupancy(
 ) -> dict[str, Any]:
     base_n = opt.baseline_trips
     base_minutes = [int(round(60.0 * k / base_n)) for k in range(base_n)]
-    sched = scheduler.schedule_from_optimization_result(
-        opt, arrival_profile="surge", peak_minute=peak_minute
-    )
-    ai_minutes = [t["departure_minute"] for t in sched.trips]
+    # Önerilen planın kalkış dakikaları optimizer ile aynı kaynaktan gelir (tek model)
+    ai_minutes = list(getattr(opt, "ai_departure_minutes", None) or [])
+    if not ai_minutes:
+        sched = scheduler.schedule_from_optimization_result(
+            opt, arrival_profile="surge", peak_minute=peak_minute
+        )
+        ai_minutes = [t["departure_minute"] for t in sched.trips]
 
     return {
         "hat_id": opt.hat_id,

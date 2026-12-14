@@ -22,6 +22,8 @@ import pandas as pd
 from hackathon.ai.constants import STOPS_CSV_PATH
 from hackathon.ai.explainer import DemandExplainer
 from hackathon.ai.predict import Predictor
+from typing import Callable
+
 from .constants import *
 
 # ==============================================================================
@@ -68,6 +70,16 @@ class HourlyOptimizationResult:
     ai_overcrowded_passengers: int
     ai_fuel_liters: float
     ai_cost_tl: float
+    # En kalabalık seferin yükü (saat içi geliş eğrisine göre) ve filo sınırı
+    baseline_peak_bus_load: float
+    ai_peak_bus_load: float
+    fleet_size: int
+    cycle_time_min: int
+    max_trips_per_hour: int
+    fleet_limited: bool
+    ai_departure_minutes: list[int]
+    fleet_source: str              # "kayit" (Otobüsler sekmesi) | "varsayilan"
+    fleet_registered: int | None   # Kayıtlı ve bakımda olmayan araç sayısı
     # Karşılaştırma & Kazanım
     prevented_stranded: int
     prevented_overcrowding: int
@@ -86,8 +98,16 @@ class FleetOptimizer:
     araç tipi seçimi, ek sefer planlaması ve yakıt tasarrufu hesabı yapar.
     """
 
-    def __init__(self, predictor: Predictor | None = None) -> None:
+    def __init__(
+        self,
+        predictor: Predictor | None = None,
+        fleet_provider: Callable[[str], int | None] | None = None,
+    ) -> None:
         self.predictor = predictor or Predictor()
+        # Hat için kullanılabilir araç sayısını döndürür (ör. veritabanından); None -> varsayılan
+        self.fleet_provider = fleet_provider
+        self._share_cache: dict[tuple[int, ...], float] = {}
+        self._dep_cache: dict[int, list[int]] = {}
         self.explainer = DemandExplainer(self.predictor)
         self.stop_names = self._load_stop_names()
 
@@ -98,6 +118,74 @@ class FleetOptimizer:
             df_stops = pd.read_csv(STOPS_CSV_PATH)
             return dict(zip(df_stops["durak_id"], df_stops["ad"]))
         return {}
+
+    # ------------------------------------------------------------------
+    # Saat içi geliş eğrisi ve filo kapasitesi
+    # ------------------------------------------------------------------
+    def peak_trip_share(self, num_trips: int, departures: list[int] | None = None) -> float:
+        """
+        Saatlik talebin en kalabalık sefere düşen payı. Ders/mesai zili dalgası
+        ("surge" geliş eğrisi) ile hesaplanır; /api/schedule/occupancy ile aynı modeldir.
+        """
+        from .scheduler import DynamicHeadwayScheduler  # döngüsel içe aktarmayı önlemek için
+
+        deps = departures or [int(round(60.0 * k / num_trips)) for k in range(num_trips)]
+        key = tuple(deps)
+        if key not in self._share_cache:
+            shares = DynamicHeadwayScheduler().plan_metrics(deps, "surge")["shares"]
+            self._share_cache[key] = max(shares)
+        return self._share_cache[key]
+
+    def optimized_departures(self, num_trips: int) -> list[int]:
+        """
+        Önerilen planın kalkış dakikaları: saat içi geliş eğrisine göre kaydırılmış
+        (bekleme süresi ve seferler arası yük farkı en aza indirilmiş) dakikalar.
+        Talep ölçeğinden bağımsız olduğu için sefer sayısına göre önbelleğe alınır.
+        """
+        from .scheduler import DynamicHeadwayScheduler
+
+        if num_trips not in self._dep_cache:
+            sch = DynamicHeadwayScheduler()
+            spec = BUS_SPECS["standard"]
+            grid_t, mids, bins, cum = sch._build_arrival_grid(100.0, "surge")
+            self._dep_cache[num_trips] = sch._optimize_departures(
+                num_trips, grid_t, mids, bins, cum, 100.0,
+                int(spec["capacity"]), int(spec["comfortable_limit"]),
+            )
+        return list(self._dep_cache[num_trips])
+
+    def planned_peak_share(self, num_trips: int) -> float:
+        """Önerilen planda (kaydırılmış dakikalarla) en kalabalık seferin talep payı."""
+        return self.peak_trip_share(num_trips, self.optimized_departures(num_trips))
+
+    @staticmethod
+    def cycle_time_min(hat_id: str) -> int:
+        route = ROUTE_CONFIGS[hat_id]
+        return int(math.ceil(2 * route["route_length_km"] / AVG_SPEED_KMH * 60 + LAYOVER_MIN))
+
+    def registered_fleet(self, hat_id: str) -> int | None:
+        if self.fleet_provider is None:
+            return None
+        try:
+            n = self.fleet_provider(hat_id)
+        except Exception:
+            return None
+        return int(n) if n else None
+
+    def fleet_size(self, hat_id: str, baseline_trips: int | None = None) -> tuple[int, str, int | None]:
+        """
+        (araç sayısı, kaynak, kayıtlı sayı). Kayıtlı araçlar mevcut tarifeyi çalıştırmaya
+        bile yetmiyorsa kayıt eksik kabul edilir ve hattın varsayılan filosu kullanılır.
+        """
+        default = int(ROUTE_CONFIGS[hat_id]["fleet_size"])
+        registered = self.registered_fleet(hat_id)
+        if registered is None:
+            return default, "varsayilan", None
+        if baseline_trips is not None:
+            required = math.ceil(baseline_trips * self.cycle_time_min(hat_id) / 60)
+            if registered < required:
+                return max(default, required), "varsayilan", registered
+        return registered, "kayit", registered
 
     def get_ordered_stops(self, hat_id: str, yon: str) -> list[str]:
         """Seçilen hat ve yöne göre sıralı durak listesini döndürür."""
@@ -165,7 +253,7 @@ class FleetOptimizer:
         total_boarding = 0
         bottleneck_idx = 0
         max_boarding = -1
-        peak_bus_share = min(1.0, (1.0 / baseline_trips) * PEAK_WAVE_CONCENTRATION)
+        peak_bus_share = self.peak_trip_share(baseline_trips)
         stop_analyses: list[StopLoadAnalysis] = []
 
         for idx, (d_id, boarding) in enumerate(zip(boarding_stops, preds), start=1):
@@ -227,63 +315,96 @@ class FleetOptimizer:
         baseline_fuel = round(baseline_trips * km * (std_spec["fuel_l_per_100km"] / 100), 2)
         baseline_cost = round(baseline_fuel * DIESEL_PRICE_TL, 2)
 
-        # 2. AI DESTEKLİ DİNAMİK FİLO OPTİMİZASYONU
-        if peak_single_bus_load > std_spec["comfortable_limit"]:
-            # Pik yoğunluk: En yoğun seferdeki yığılmayı eritmek için ek sefer hesapla
-            needed_trips = math.ceil((peak_onboard * PEAK_WAVE_CONCENTRATION) / std_spec["comfortable_limit"])
-            extra_trips = max(1, needed_trips - baseline_trips)
-            ai_trips = baseline_trips + extra_trips
+        # 2. ÖNERİLEN PLAN (filo kapasitesi ve konfor eşiği dahilinde)
+        fleet, fleet_source, fleet_registered = self.fleet_size(hat_id, baseline_trips)
+        cycle = self.cycle_time_min(hat_id)
+        max_trips = max(baseline_trips, int(fleet * 60 // cycle))
+        comfort = std_spec["comfortable_limit"]
+        needs_more = (
+            peak_single_bus_load > std_spec["capacity"]
+            or peak_single_bus_load > comfort + EXTRA_TRIP_MIN_EXCESS
+        )
+        fleet_limited = False
+
+        if needs_more:
+            ai_trips = baseline_trips
+            # Önce yalnızca kalkış dakikalarını kaydırmak yetiyor mu? Yetmiyorsa filo
+            # sınırına kadar, konfor sınırını sağlayan en az sayıda ek sefer eklenir.
+            if peak_onboard * self.planned_peak_share(baseline_trips) > comfort:
+                for n in range(baseline_trips + 1, max_trips + 1):
+                    ai_trips = n
+                    if peak_onboard * self.planned_peak_share(n) <= comfort:
+                        break
+            extra_trips = ai_trips - baseline_trips
+            ai_peak_bus_load = peak_onboard * self.planned_peak_share(ai_trips)
+            fleet_limited = ai_peak_bus_load > comfort
             ai_vehicle_type = "standard"
-            ai_vehicle_label = f"{ai_trips}x Standart Otobüs (+{extra_trips} Ek Sefer)"
+            ai_vehicle_label = (
+                f"{ai_trips}x Standart Otobüs (+{extra_trips} Ek Sefer)" if extra_trips
+                else f"{ai_trips}x Standart Otobüs"
+            )
             ai_capacity = ai_trips * std_spec["capacity"]
             ai_fuel = round(ai_trips * km * (std_spec["fuel_l_per_100km"] / 100), 2)
-            ai_peak_share = min(1.0, (1.0 / ai_trips) * PEAK_WAVE_CONCENTRATION)
-            ai_peak_bus_load = peak_onboard * ai_peak_share
             ai_stranded = max(0, int(math.ceil(ai_peak_bus_load - std_spec["capacity"])))
-            ai_overcrowded = max(0, int(math.ceil(ai_peak_bus_load - std_spec["comfortable_limit"])))
+            ai_overcrowded = max(0, int(math.ceil(ai_peak_bus_load - comfort)))
             prevented_stranded = max(0, baseline_stranded - ai_stranded)
             prevented_overcrowding = max(0, baseline_overcrowded - ai_overcrowded)
-
-            if prevented_stranded > 0:
+            if not extra_trips and not fleet_limited:
                 decision_summary = (
-                    f"KAPASİTE AŞIMI ÖNLENDİ: Pik sefer doluluğu {peak_single_bus_load:.0f} -> "
-                    f"{ai_peak_bus_load:.0f} yolcuya düşürüldü; {prevented_stranded} yolcunun durakta kalması önlendi."
+                    f"Yoğun saat: kalkış dakikaları yolcu yoğunluğuna göre kaydırılarak en kalabalık sefer "
+                    f"{peak_single_bus_load:.0f} → {ai_peak_bus_load:.0f} yolcuya iner; ek sefer gerekmez."
+                )
+            elif extra_trips and not fleet_limited:
+                decision_summary = (
+                    f"Yoğun saat: {extra_trips} ek sefer önerilir. En kalabalık sefer "
+                    f"{peak_single_bus_load:.0f} → {ai_peak_bus_load:.0f} yolcu."
+                )
+            elif extra_trips:
+                decision_summary = (
+                    f"Yoğun saat: filo ({fleet} araç) en fazla {extra_trips} ek sefere yetiyor. "
+                    f"En kalabalık sefer {peak_single_bus_load:.0f} → {ai_peak_bus_load:.0f} yolcu; "
+                    f"konfor sınırı ({comfort}) aşılmaya devam ediyor."
                 )
             else:
                 decision_summary = (
-                    f"SİKIŞIKLIK ÖNLENDİ: Pik sefer doluluğu {peak_single_bus_load:.0f} -> "
-                    f"{ai_peak_bus_load:.0f} yolcuya indirilerek {prevented_overcrowding} yolcunun aşırı sıkışıklığı önlendi."
+                    f"Yoğun saat: filoda ({fleet} araç, {cycle} dk tur süresi) ek sefer için boş araç yok. "
+                    f"Kalkış dakikaları kaydırılarak en kalabalık sefer {peak_single_bus_load:.0f} → "
+                    f"{ai_peak_bus_load:.0f} yolcuya iner; konfor sınırı ({comfort}) yine de aşılıyor."
                 )
         elif peak_single_bus_load <= mid_spec["comfortable_limit"]:
-            # Sakin saat: Büyük otobüs yerine 45 kişilik Midibüs ile yakıt tasarrufu
+            # Düşük talep: midibüs yeterli
             extra_trips = 0
             ai_trips = baseline_trips
+            ai_peak_bus_load = peak_onboard * self.planned_peak_share(ai_trips)
             ai_vehicle_type = "midibus"
             ai_vehicle_label = f"{ai_trips}x Midibüs (45 Kişilik)"
             ai_capacity = ai_trips * mid_spec["capacity"]
             ai_fuel = round(ai_trips * km * (mid_spec["fuel_l_per_100km"] / 100), 2)
-            ai_stranded = max(0, int(math.ceil(peak_single_bus_load - mid_spec["capacity"])))
-            ai_overcrowded = max(0, int(math.ceil(peak_single_bus_load - mid_spec["comfortable_limit"])))
+            ai_stranded = max(0, int(math.ceil(ai_peak_bus_load - mid_spec["capacity"])))
+            ai_overcrowded = max(0, int(math.ceil(ai_peak_bus_load - mid_spec["comfortable_limit"])))
             prevented_stranded = 0
             prevented_overcrowding = 0
+            saving = (1 - mid_spec["fuel_l_per_100km"] / std_spec["fuel_l_per_100km"]) * 100
             decision_summary = (
-                f"TASARRUF MODU: Pik sefer talebi {peak_single_bus_load:.1f} yolcu. "
-                f"Standart otobüs yerine Midibüs atanarak yakıtta %36.8 tasarruf sağlandı."
+                f"Düşük talep: en kalabalık sefer {peak_single_bus_load:.0f} yolcu; midibüs yeterli, "
+                f"yakıtta %{saving:.0f} tasarruf."
             )
         else:
-            # Dengeli saat: Mevcut standart otobüs tarifesi ideal
+            # Mevcut standart otobüs tarifesi yeterli
             extra_trips = 0
             ai_trips = baseline_trips
+            ai_peak_bus_load = peak_onboard * self.planned_peak_share(ai_trips)
             ai_vehicle_type = "standard"
             ai_vehicle_label = f"{ai_trips}x Standart Otobüs (90 Kişilik)"
             ai_capacity = ai_trips * std_spec["capacity"]
             ai_fuel = baseline_fuel
-            ai_stranded = baseline_stranded
-            ai_overcrowded = baseline_overcrowded
-            prevented_stranded = 0
-            prevented_overcrowding = 0
+            ai_stranded = max(0, int(math.ceil(ai_peak_bus_load - std_spec["capacity"])))
+            ai_overcrowded = max(0, int(math.ceil(ai_peak_bus_load - comfort)))
+            prevented_stranded = max(0, baseline_stranded - ai_stranded)
+            prevented_overcrowding = max(0, baseline_overcrowded - ai_overcrowded)
             decision_summary = (
-                f"DENGELİ SEFER: Pik sefer {peak_single_bus_load:.1f} yolcu ile standart otobüs optimum."
+                f"Sefer sayısı yeterli: en kalabalık sefer {peak_single_bus_load:.0f} yolcu"
+                + (f"; kalkış dakikaları kaydırılarak {ai_peak_bus_load:.0f} yolcuya iner." if ai_peak_bus_load < peak_single_bus_load - 2 else ".")
             )
 
         ai_cost = round(ai_fuel * DIESEL_PRICE_TL, 2)
@@ -313,6 +434,15 @@ class FleetOptimizer:
             ai_overcrowded_passengers=ai_overcrowded,
             ai_fuel_liters=ai_fuel,
             ai_cost_tl=ai_cost,
+            baseline_peak_bus_load=round(peak_single_bus_load, 1),
+            ai_peak_bus_load=round(ai_peak_bus_load, 1),
+            fleet_size=fleet,
+            cycle_time_min=cycle,
+            max_trips_per_hour=max_trips,
+            fleet_limited=fleet_limited,
+            ai_departure_minutes=self.optimized_departures(ai_trips),
+            fleet_source=fleet_source,
+            fleet_registered=fleet_registered,
             prevented_stranded=prevented_stranded,
             prevented_overcrowding=prevented_overcrowding,
             fuel_saved_liters=round(baseline_fuel - ai_fuel, 2),
@@ -359,6 +489,7 @@ class FleetOptimizer:
         ai_trips = sum(r.ai_trips for r in hourly_results)
         extra_trips_total = sum(r.extra_trips for r in hourly_results)
         midibus_hours = sum(1 for r in hourly_results if r.ai_vehicle_type == "midibus")
+        fleet_limited_hours = [r.saat for r in hourly_results if r.fleet_limited]
 
         base_stranded = sum(r.baseline_stranded_passengers for r in hourly_results)
         ai_stranded = sum(r.ai_stranded_passengers for r in hourly_results)
@@ -381,6 +512,11 @@ class FleetOptimizer:
             "ai_total_trips": ai_trips,
             "extra_peak_trips_added": extra_trips_total,
             "midibus_offpeak_hours": midibus_hours,
+            "fleet_limited_hours": fleet_limited_hours,
+            "fleet_size": hourly_results[0].fleet_size if hourly_results else None,
+            "fleet_source": hourly_results[0].fleet_source if hourly_results else None,
+            "fleet_registered": hourly_results[0].fleet_registered if hourly_results else None,
+            "max_trips_per_hour": hourly_results[0].max_trips_per_hour if hourly_results else None,
             "baseline_stranded_passengers": base_stranded,
             "ai_stranded_passengers": ai_stranded,
             "prevented_stranded_passengers": prevented_total,

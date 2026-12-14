@@ -1,0 +1,17 @@
+# Erzincan Akıllı Ulaşım — Python bağımlılıkları
+# Python 3.10 veya üzeri gerekir (3.12 ve 3.13 ile test edildi).
+
+# Tahmin modeli ve veri işleme
+xgboost>=2.0
+scikit-learn>=1.3
+pandas>=2.0
+numpy>=1.24
+
+# API sunucusu
+fastapi>=0.110
+uvicorn>=0.27
+pydantic>=2.5
+
+# Testler
+pytest>=8.0
+httpx>=0.27

@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Komuta Merkezi · Erzincan Akıllı Ulaşım</title>
+<title>Yönetim Paneli · Erzincan Akıllı Ulaşım</title>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
 body{font-family:Roboto,system-ui,sans-serif;color:#111827;background:#F6F7F9;font-variant-numeric:tabular-nums}
 .p{background:#fff;border:1px solid #E5E7EB;border-radius:1.5rem;padding:1.25rem;box-shadow:0 12px 32px -16px rgba(17,24,39,.14);min-width:0}
@@ -54,23 +56,24 @@ dialog::backdrop{background:rgba(17,24,39,.55);backdrop-filter:blur(3px)}
     <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-9 gap-4">
       <label>Hat<select class="f" name="line"><option value="14A">14-A</option><option value="14B">14-B</option></select></label>
       <label>Yön<select class="f" name="direction"><option value="gidis">Kampüse gidiş</option><option value="donus">Merkeze dönüş</option></select></label>
-      <label>Takvim<select class="f" name="calendar"><option value="normal">Normal</option><option value="sinav">Sınav</option><option value="tatil">Tatil</option></select></label>
+      <label>Akademik dönem<select class="f" name="calendar"><option value="normal">Eğitim dönemi</option><option value="sinav">Sınav haftası</option><option value="tatil">Tatil</option></select></label>
       <label>Gün<select class="f" name="day"><option value="0">Pazartesi</option><option value="1">Salı</option><option value="2">Çarşamba</option><option value="3">Perşembe</option><option value="4">Cuma</option><option value="5">Cumartesi</option><option value="6">Pazar</option></select></label>
       <label>Ay<select class="f" name="month"><option value="1">Ocak</option><option value="2">Şubat</option><option value="3">Mart</option><option value="4">Nisan</option><option value="5">Mayıs</option><option value="6">Haziran</option><option value="7">Temmuz</option><option value="8">Ağustos</option><option value="9">Eylül</option><option value="10">Ekim</option><option value="11">Kasım</option><option value="12">Aralık</option></select></label>
       <label>Resmi tatil<select class="f" name="holiday"><option value="0">Hayır</option><option value="1">Evet</option></select></label>
       <label>Saat <b id="vh"></b><input type="range" name="hour" min="7" max="22" value="8"></label>
-      <label>Sıcaklık <b id="vt"></b><input type="range" name="temperature" min="-25" max="35" value="0"></label>
-      <label>Yağış <b id="vr"></b><input type="range" name="rain" min="0" max="100" value="0"></label>
+      <label>Sıcaklık <b id="vt"></b><input type="range" name="temperature" min="-25" max="35" step="0.1" value="0"></label>
+      <label title="0: yağış yok, 100: kuvvetli yağış">Yağış şiddeti <b id="vr"></b><input type="range" name="rain" min="0" max="100" value="0"></label>
     </div>
     <p id="ctx" class="mt-3"></p>
   </form>
   <section id="kpi" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></section>
   <div class="grid lg:grid-cols-2 gap-4">
-    <section class="p"><h2 class="font-medium mb-1">Durak bazlı darboğaz akışı</h2><p class="text-xs text-gray-500 mb-3">Mevcut tarifede en yoğun seferin durak durak araç içi yükü. Gri çizgi koltuk sayısı, kırmızı çizgi konfor sınırı.</p><div id="bars" class="relative flex items-end gap-1 h-44"></div><div class="flex justify-between text-xs text-gray-500 mt-1"><span id="b0"></span><span id="b1"></span></div><p id="neck" class="text-sm font-medium mt-3" role="status"></p></section>
-    <section class="p"><h2 class="font-medium mb-1">Sabit ve AI kalkış çizelgesi</h2><p class="text-xs text-gray-500 mb-3">Her seferin hattın en dolu noktasındaki yükü.</p><div id="times"></div></section>
-    <section class="p lg:col-span-2"><h2 class="font-medium mb-4">Darboğazın nedenleri <span id="shapt" class="text-xs font-normal text-gray-500">TreeSHAP</span></h2><div id="shap" class="space-y-3"></div></section>
-    <section class="p lg:col-span-2 overflow-x-auto"><div class="flex flex-wrap justify-between gap-2 mb-3"><h2 class="font-medium">Günlük filo planı <span class="text-xs font-normal text-gray-500">07:00–22:00</span></h2><span id="daysum" class="text-xs text-gray-500"></span></div>
-      <table class="w-full text-sm text-left whitespace-nowrap"><thead class="text-gray-500"><tr><th class="py-2 pr-4">Saat</th><th class="pr-4">Tahmini biniş</th><th class="pr-4">Pik araç yükü</th><th class="pr-4">Mevcut</th><th class="pr-4">AI kararı</th><th class="pr-4">Kurtarılan</th><th>Yakıt farkı</th></tr></thead><tbody id="plan"></tbody></table></section>
+    <section class="p"><h2 class="font-medium mb-1">Durak bazında araç yükü</h2><p class="text-xs text-gray-500 mb-3">Mevcut tarifedeki en kalabalık seferin her duraktan ayrılırkenki yükü. Gri çizgi oturma kapasitesi, kırmızı çizgi konfor sınırı.</p><div id="bars" class="relative flex items-end gap-1 h-44"></div><div class="flex justify-between text-xs text-gray-500 mt-1"><span id="b0"></span><span id="b1"></span></div><p id="neck" class="text-sm font-medium mt-3" role="status"></p></section>
+    <section class="p"><h2 class="font-medium mb-1">Kalkış çizelgesi</h2><p class="text-xs text-gray-500 mb-3">Mevcut tarife ve önerilen plan; her seferin hattın en kalabalık noktasındaki yükü.</p><div id="times"></div></section>
+    <section class="p lg:col-span-2"><div class="flex flex-wrap justify-between gap-2 mb-1"><h2 class="font-medium">Hat haritası</h2><span id="mapnote" class="text-xs text-gray-500"></span></div><p class="text-xs text-gray-500 mb-3">Seçili hattın her bölümü, mevcut tarifedeki en kalabalık seferin o bölümdeki yüküne göre renklenir. Daire büyüklüğü duraktaki saatlik binişi gösterir.</p><div id="amap" class="h-96 rounded-2xl border border-gray-100 z-0" style="height:24rem"></div></section>
+    <section class="p lg:col-span-2"><h2 class="font-medium mb-4">Tahmini etkileyen faktörler <span id="shapt" class="text-xs font-normal text-gray-500"></span></h2><div id="shap" class="space-y-3"></div></section>
+    <section class="p lg:col-span-2 overflow-x-auto"><div class="flex flex-wrap justify-between gap-2 mb-3"><h2 class="font-medium">Günlük plan <span class="text-xs font-normal text-gray-500">07:00–22:00</span></h2><span id="daysum" class="text-xs text-gray-500"></span></div>
+      <table class="w-full text-sm text-left whitespace-nowrap"><thead class="text-gray-500"><tr><th class="py-2 pr-4">Saat</th><th class="pr-4">Tahmini biniş</th><th class="pr-4">En kalabalık sefer</th><th class="pr-4">Mevcut tarife</th><th class="pr-4">Önerilen</th><th class="pr-4">Durakta kalan</th><th>Yakıt farkı</th></tr></thead><tbody id="plan"></tbody></table></section>
   </div>
   </div>
 
@@ -78,13 +81,13 @@ dialog::backdrop{background:rgba(17,24,39,.55);backdrop-filter:blur(3px)}
   <div data-page="gecmis" class="space-y-4" hidden>
     <section class="p">
       <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
-        <div><h2 class="font-medium">Gözlenen ve tahmin edilen yolcu</h2><p class="text-xs text-gray-500 mt-1">Sahadan yüklenen biniş sayımları (Model sekmesinden yüklenir) ve aynı kayıtlar için o anki model tahmini.</p></div>
+        <div><h2 class="font-medium">Gerçekleşen ve tahmin edilen yolcu</h2><p class="text-xs text-gray-500 mt-1">Yüklenen biniş sayımları ile aynı kayıtlar için yapılan tahminin karşılaştırması.</p></div>
         <div class="flex gap-2 text-xs text-gray-500"><label>Hat<select id="hh" class="f"><option value="">Tümü</option><option value="14A">14-A</option><option value="14B">14-B</option></select></label><label>Dönem<select id="hd" class="f"><option value="7">Son 7 gün</option><option value="14" selected>Son 14 gün</option><option value="30">Son 30 gün</option><option value="90">Son 90 gün</option></select></label></div>
       </div>
       <div id="week" class="flex items-end gap-2 h-52"></div>
-      <div class="flex gap-4 text-xs text-gray-500 mt-3"><span class="flex items-center gap-1"><i class="w-3 h-3 rounded bg-orange-400"></i>Gözlenen</span><span class="flex items-center gap-1"><i class="w-3 h-0.5 bg-gray-900"></i>Model tahmini</span></div>
+      <div class="flex gap-4 text-xs text-gray-500 mt-3"><span class="flex items-center gap-1"><i class="w-3 h-3 rounded bg-orange-400"></i>Gerçekleşen</span><span class="flex items-center gap-1"><i class="w-3 h-0.5 bg-gray-900"></i>Tahmin</span></div>
     </section>
-    <section class="p overflow-x-auto"><h2 class="font-medium mb-3">Günlük kayıtlar</h2><table class="w-full text-sm text-left whitespace-nowrap"><thead class="text-gray-500"><tr><th class="py-2 pr-4">Tarih</th><th class="pr-4">Kayıt</th><th class="pr-4">Gözlenen yolcu</th><th class="pr-4">Tahmin</th><th class="pr-4">Fark</th><th class="pr-4">MAE</th><th>En yoğun durak</th></tr></thead><tbody id="log"></tbody></table></section>
+    <section class="p overflow-x-auto"><h2 class="font-medium mb-3">Günlük kayıtlar</h2><table class="w-full text-sm text-left whitespace-nowrap"><thead class="text-gray-500"><tr><th class="py-2 pr-4">Tarih</th><th class="pr-4">Kayıt</th><th class="pr-4">Gerçekleşen</th><th class="pr-4">Tahmin</th><th class="pr-4">Fark</th><th class="pr-4">Ort. mutlak hata</th><th>En yoğun durak</th></tr></thead><tbody id="log"></tbody></table></section>
   </div>
 
   <!-- ================= DURAKLAR ================= -->
@@ -109,24 +112,24 @@ dialog::backdrop{background:rgba(17,24,39,.55);backdrop-filter:blur(3px)}
   <div data-page="model" class="space-y-4" hidden>
     <section id="mkpi" class="grid grid-cols-2 lg:grid-cols-5 gap-4"></section>
     <div class="grid lg:grid-cols-2 gap-4">
-      <section class="p"><h2 class="font-medium mb-1">Model neye bakıyor?</h2><p class="text-xs text-gray-500 mb-4">Ortalama |SHAP|: her özelliğin tahminlere ortalama katkısı (deneyim havuzundan örneklem).</p><div id="gimp" class="space-y-3"></div></section>
-      <section class="p"><div class="flex justify-between items-start gap-2"><div><h2 class="font-medium mb-1">Kavram kayması koruması</h2><p class="text-xs text-gray-500 mb-4">DriftGuard: tek günlük sıçramaları reddeder, ardışık günlerde tutarlı sapmada modeli günceller.</p></div><button id="dreset" type="button" class="b">Sıfırla</button></div><div id="drift" class="grid grid-cols-2 gap-3 text-sm"></div></section>
+      <section class="p"><h2 class="font-medium mb-1">Faktörlerin önemi</h2><p class="text-xs text-gray-500 mb-4">Her faktörün tahminleri ortalama ne kadar değiştirdiği.</p><div id="gimp" class="space-y-3"></div></section>
+      <section class="p"><div class="flex justify-between items-start gap-2"><div><h2 class="font-medium mb-1">Talep değişimi takibi</h2><p class="text-xs text-gray-500 mb-4">Tek günlük olağandışı artışlar (etkinlik, maç vb.) dikkate alınmaz; birkaç gün süren tutarlı değişimde model güncellenir.</p></div><button id="dreset" type="button" class="b">Sıfırla</button></div><div id="drift" class="grid grid-cols-2 gap-3 text-sm"></div></section>
     </div>
     <section class="p">
-      <h2 class="font-medium mb-1">Saha gözlemi yükle</h2>
+      <h2 class="font-medium mb-1">Gerçekleşen yolcu verisi yükle</h2>
       <p class="text-xs text-gray-500 mb-4">CSV sütunları: <code>tarih, durak_id, hat_id, yon, universite_durumu, saat, haftanin_gunu, ay, resmi_tatil, sicaklik_c, yagis_orani, yolcu_sayisi</code>. Yağış 0–1 arası, tarih YYYY-AA-GG. <a id="tpl" href="#" class="text-orange-700 underline">Örnek şablonu indir</a></p>
       <div class="grid md:grid-cols-4 gap-3 items-end text-xs text-gray-500">
         <label class="md:col-span-2">CSV dosyası<input id="ofile" type="file" accept=".csv,text/csv" class="f"></label>
-        <label>İşlem<select id="omode" class="f"><option value="guarded">Kaydet + korumalı öğren (önerilen)</option><option value="observe">Kaydet + eşik aşılırsa öğren</option><option value="save">Yalnızca kaydet</option></select></label>
+        <label>İşlem<select id="omode" class="f"><option value="guarded">Kaydet ve gerekirse modeli güncelle (önerilen)</option><option value="observe">Kaydet ve hata eşiği aşılırsa güncelle</option><option value="save">Yalnızca kaydet</option></select></label>
         <button id="oup" type="button" class="b bp">Yükle</button>
       </div>
       <div id="ores" class="mt-4 text-sm"></div>
     </section>
     <div class="grid lg:grid-cols-3 gap-4">
-      <section class="p overflow-x-auto lg:col-span-2"><h2 class="font-medium mb-3">Öğrenme geçmişi</h2><table class="w-full text-sm text-left whitespace-nowrap"><thead class="text-gray-500"><tr><th class="py-2 pr-4">Zaman</th><th class="pr-4">Versiyon</th><th class="pr-4">Olay</th><th class="pr-4">Kayıt</th><th class="pr-4">MAE önce → sonra</th><th class="pr-4">Unutma (MAE)</th><th>Drift</th></tr></thead><tbody id="learn"></tbody></table></section>
-      <section class="p"><h2 class="font-medium mb-3">Versiyonlar ve bakım</h2><ul id="vers" class="text-sm space-y-1.5 mb-4"></ul>
+      <section class="p overflow-x-auto lg:col-span-2"><h2 class="font-medium mb-3">Öğrenme geçmişi</h2><table class="w-full text-sm text-left whitespace-nowrap"><thead class="text-gray-500"><tr><th class="py-2 pr-4">Zaman</th><th class="pr-4">Versiyon</th><th class="pr-4">Olay</th><th class="pr-4">Kayıt</th><th class="pr-4">Hata (önce → sonra)</th><th class="pr-4">Eski veride hata</th><th>Talep değişimi</th></tr></thead><tbody id="learn"></tbody></table></section>
+      <section class="p"><h2 class="font-medium mb-3">Model sürümleri</h2><ul id="vers" class="text-sm space-y-1.5 mb-4"></ul>
         <div class="flex flex-wrap gap-2"><button id="mreload" type="button" class="b">Diskten yeniden yükle</button><button id="mtrain" type="button" class="b bd">Sıfırdan eğit (v1)</button></div>
-        <p class="text-xs text-gray-500 mt-2">Sıfırdan eğitim tarihsel CSV ile v1 modelini yeniden kurar; artımlı öğrenilen versiyonlar ve öğrenme günlüğü sıfırlanır.</p></section>
+        <p class="text-xs text-gray-500 mt-2">Sıfırdan eğitim, modeli tarihsel veriyle yeniden kurar; sonradan yapılan güncellemeler sıfırlanır.</p></section>
     </div>
   </div>
 </main>
@@ -151,22 +154,30 @@ dialog::backdrop{background:rgba(17,24,39,.55);backdrop-filter:blur(3px)}
 </dialog>
 
 <script>
+// ---------- Ortak harita yardımcıları (Leaflet + OpenStreetMap) ----------
+function makeMap(id){
+  if(typeof L==='undefined'){document.getElementById(id).innerHTML='<div class="h-full grid place-items-center text-sm text-gray-500">Harita yüklenemedi (internet bağlantısı gerekli).</div>';return null}
+  const m=L.map(id,{scrollWheelZoom:false,attributionControl:true});
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap katkıcıları'}).addTo(m);
+  m.setView([39.74,39.44],12);
+  return m;
+}
 const $=id=>document.getElementById(id), F=$('f');
 const API=location.protocol==='file:'?'http://localhost:8000':'';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hm=(h,m)=>String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
 const n=x=>Math.round(x).toLocaleString('tr');
 const dtr=s=>s?s.slice(0,10).split('-').reverse().join('.'):'—';
-let TL=null, BUS=null, seq=0, lastOpt=null;
+let TL=null, BUS=null, seq=0, lastOpt=null, forecast=[], ctxBase='', mapData=null, amap=null, amapLayer=null;
 const dayCache=new Map();
 
 // ---------------- API & oturum ----------------
 const token=()=>{try{return sessionStorage.getItem('rota-token')||localStorage.getItem('rota-token')}catch(_){return null}};
-function goLogin(){try{sessionStorage.removeItem('rota-token');localStorage.removeItem('rota-token')}catch(_){}location.href='login.html'}
+function goLogin(reason){try{sessionStorage.removeItem('rota-token');localStorage.removeItem('rota-token')}catch(_){}location.href='login.html'+(reason?'?neden='+reason:'')}
 async function api(u,body,{ms=15000,method}={}){
   const h={'Content-Type':'application/json'}, t=token(); if(t)h.Authorization='Bearer '+t;
   const r=await fetch(API+u,{method:method||(body===undefined?'GET':'POST'),headers:h,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(ms)});
-  if(r.status===401){goLogin();throw Error('Oturum süresi doldu')}
+  if(r.status===401){goLogin(t?'oturum':'giris');throw Error('Oturum süresi doldu')}
   const data=await r.json().catch(()=>({}));
   if(!r.ok){const d=data.detail;throw Error(typeof d==='string'?d:Array.isArray(d)?d.map(x=>`${(x.loc||[]).slice(-1)[0]}: ${x.msg}`).join('; '):d?.message?`${d.message} ${(d.unknown_values||[]).join(', ')}`:'HTTP '+r.status)}
   return data;
@@ -180,7 +191,7 @@ function scenario(){
 }
 async function load(){
   const sc=scenario(), saat=+F.hour.value, key=JSON.stringify(sc), mine=++seq;
-  $('vh').textContent=hm(saat,0);$('vt').textContent=sc.sicaklik_c+'°C';$('vr').textContent='%'+F.rain.value;
+  $('vh').textContent=hm(saat,0);$('vt').textContent=sc.sicaklik_c.toFixed(1)+'°C';$('vr').textContent=+F.rain.value?'%'+F.rain.value:'yok';
   try{
     if(!dayCache.has(key))dayCache.set(key,api('/api/optimize/day',{...sc,start_hour:7,end_hour:22},{ms:30000}).catch(e=>{dayCache.delete(key);throw e}));
     const [opt,occ,day]=await Promise.all([api('/api/optimize/hour',{...sc,saat,include_shap:false}),api('/api/schedule/occupancy',{...sc,saat}),dayCache.get(key)]);
@@ -194,57 +205,101 @@ async function load(){
 function render(o,occ,day){
   const B=occ.baseline, A=occ.ai, comfort=BUS?BUS.standard.comfortable_limit:58, cap=BUS?BUS.standard.capacity:90;
   const fuel=o.fuel_saved_liters, sg=v=>v<0?'−':'';
-  const tl=TL?` · ${sg(o.cost_saved_tl)}₺${n(Math.abs(o.cost_saved_tl))}`:'';
+  const tl=TL&&o.cost_saved_tl?` · ₺${n(Math.abs(o.cost_saved_tl))}`:'';
   $('kpi').innerHTML=[
-    ['Kurtarılan yolcu',o.prevented_stranded,`durakta kalması önlenen · ${o.prevented_overcrowding} kişi sıkışıklıktan kurtuldu`],
-    ['En yoğun sefer',`${Math.round(B.busiest_peak_load)} → ${Math.round(A.busiest_peak_load)}`,`yolcu · mevcut ${B.busiest_trip} → AI ${A.busiest_trip}`],
-    ['Aktif filo kararı',o.extra_trips>0?`+${o.extra_trips} ek sefer`:o.ai_vehicle_type==='midibus'?'Midibüs':'Sabit tarife',esc(o.ai_vehicle_label)],
-    ['Bu saatte yakıt farkı',`${sg(fuel)}${Math.abs(fuel).toFixed(1)} L`,(fuel<0?'ek sefer için fazladan yakıt':'tasarruf')+tl]
+    ['Durakta kalan yolcu',`${o.baseline_stranded_passengers} → ${o.ai_stranded_passengers}`,'kapasite yetersizliği · mevcut → önerilen'],
+    ['En kalabalık sefer',`${Math.round(B.busiest_peak_load)} → ${Math.round(A.busiest_peak_load)}`,`yolcu · mevcut ${B.busiest_trip}, önerilen ${A.busiest_trip}`],
+    ['Önerilen plan',o.extra_trips>0?`${o.extra_trips} ek sefer`:o.ai_vehicle_type==='midibus'?'Midibüs':o.fleet_limited?'Filo yetersiz':'Değişiklik yok',`${o.ai_trips} sefer · ${fleetText(o)}`],
+    ['Yakıt farkı (bu saat)',`${fuel>0?'−':fuel<0?'+':''}${Math.abs(fuel).toFixed(1)} L`,(fuel<0?'ek seferler nedeniyle artış':fuel>0?'tasarruf':'değişiklik yok')+tl]
   ].map(([t,v,s],i)=>`<div class="p border-t-4 ${['!border-t-lime-500','!border-t-orange-500','!border-t-sky-500','!border-t-yellow-400'][i]}"><div class="text-xs text-gray-500">${t}</div><div class="text-2xl font-bold my-1">${v}</div><div class="text-xs text-gray-500">${s}</div></div>`).join('');
 
   // Durak yükleri ve seviyeleri: mevcut tarifede en yoğun sefer (/api/schedule/occupancy)
   const st=o.stop_breakdown, bt=B.trips.reduce((x,y)=>y.peak_load>x.peak_load?y:x), loads=bt.stop_loads, seated=B.seated;
   const max=Math.max(cap,...loads)*1.08;
   $('b0').textContent=st[0]?.durak_id||'';$('b1').textContent=st[st.length-1]?.durak_id||'';
-  $('bars').innerHTML=st.map((s,k)=>`<div class="g flex-1 rounded-t ${s.durak_id===o.bottleneck_stop_id?'ring-2 ring-sky-600 ':''}${LVL[bt.stop_status[k]][1]}" style="height:${Math.max(1,loads[k]/max*100)}%" title="${esc(s.durak_id)} · ${esc(s.durak_adi)}: biniş ${s.predicted_boarding}/saat · ${bt.departure_time} seferinde araçta ~${Math.round(loads[k])} kişi (${bt.stop_status[k].toLocaleLowerCase('tr')})"></div>`).join('')
+  $('bars').innerHTML=st.map((s,k)=>`<div class="g flex-1 rounded-t ${s.durak_id===o.bottleneck_stop_id?'ring-2 ring-sky-600 ':''}${LVL[bt.stop_status[k]][1]}" style="height:${Math.max(1,loads[k]/max*100)}%" title="${esc(s.durak_id)} · ${esc(s.durak_adi)}: biniş ${s.predicted_boarding}/saat · ${bt.departure_time} seferinde araçta ~${Math.round(loads[k])} kişi (${LBL[bt.stop_status[k]].toLocaleLowerCase('tr')})"></div>`).join('')
     +`<div class="absolute inset-x-0 border-t-2 border-dashed border-red-400" style="bottom:${comfort/max*100}%" title="Konfor sınırı ${comfort}"></div><div class="absolute inset-x-0 border-t border-dashed border-gray-400" style="bottom:${seated/max*100}%" title="Koltuk sayısı ${seated}"></div>`;
   const pk=Math.max(...loads), worst=bt.status;
   $('neck').className='text-sm font-medium mt-3 '+LVL[worst][2];
-  $('neck').textContent=`${bt.departure_time} seferi en dolu noktada ~${Math.round(pk)} kişi: ${worst.toLocaleLowerCase('tr')} (${seated} koltuk, konfor sınırı ${comfort}). En çok biniş: ${o.bottleneck_stop_id} · ${o.bottleneck_stop_name}.`;
+  $('neck').textContent=`${bt.departure_time} seferi en yoğun noktada yaklaşık ${Math.round(pk)} yolcu taşıyor (${LBL[worst].toLocaleLowerCase('tr')}). En çok biniş yapılan durak: ${o.bottleneck_stop_name.replace(/\.$/,'')}. ${o.decision_summary}`;
 
   const pill=t=>{const c=LVL[t.status][2];return `<div class="rounded-lg px-3 py-1.5 mb-1.5 text-sm flex justify-between gap-2 bg-gray-50"><b>${t.departure_time}</b><span class="${c}">${Math.round(t.peak_load)} · %${t.peak_occupancy_pct}</span></div>`};
   const col=(t,p)=>`<div class="flex-1 min-w-0"><div class="text-xs text-gray-500 mb-2">${t}</div>${p.trips.map(pill).join('')}</div>`;
   const gain=B.avg_wait_min-A.avg_wait_min;
-  $('times').innerHTML=`<div class="flex gap-4">${col(`Mevcut · ${B.num_trips} sefer`,B)}${col(`AI · ${A.num_trips} sefer (${A.vehicle_type==='midibus'?'midibüs':'standart'})`,A)}</div><p class="text-sm mt-2">Ortalama bekleme ${B.avg_wait_min.toFixed(1)} → ${A.avg_wait_min.toFixed(1)} dk: <b class="${gain>=0?'text-lime-700':'text-red-600'}">${gain>=0?'':'−'}${Math.abs(gain).toFixed(1)} dk ${gain>=0?'kazanç':'kayıp'}</b></p>`;
+  $('times').innerHTML=`<div class="flex gap-4">${col(`Mevcut tarife · ${B.num_trips} sefer`,B)}${col(`Önerilen · ${A.num_trips} sefer, ${A.vehicle_type==='midibus'?'midibüs':'standart otobüs'}`,A)}</div><p class="text-sm mt-2">Ortalama bekleme süresi ${B.avg_wait_min.toFixed(1)} dk → <b class="${gain>=0?'text-lime-700':'text-red-600'}">${A.avg_wait_min.toFixed(1)} dk</b></p>`;
 
   renderStops(o,B);
+  drawAdminMap(o,B);
   renderDay(day,o.saat);
 }
+// Filo bilgisi: kayıtlı araç sayısı mevcut tarifeye yetmiyorsa varsayılan filo kullanılır
+function fleetText(o){
+  const base=`filo ${o.fleet_size} araç, saatte en fazla ${o.max_trips_per_hour} sefer`;
+  if(o.fleet_source==='kayit')return base+' (kayıtlı araçlar)';
+  if(o.fleet_registered)return base+` (varsayılan; kayıtlı ${o.fleet_registered} araç mevcut tarife için yetersiz)`;
+  return base+' (varsayılan; araç kaydı yok)';
+}
+// Hat haritası: bölüm rengi = yük seviyesi, daire = saatlik biniş, kırmızı halka = en çok binişin olduğu durak
+const HEX={'RAHAT':'#65A30D','AYAKTA YOLCU VAR':'#F97316','KRİTİK YOĞUN':'#DC2626','KAPASİTE AŞIMI':'#7F1D1D'};
+async function drawAdminMap(o,B){
+  try{if(!mapData)mapData=await api('/api/map')}catch(e){return}
+  if(!amap){amap=makeMap('amap');if(!amap)return}
+  if(amapLayer)amapLayer.remove(); amapLayer=L.layerGroup().addTo(amap);
+  const pos=Object.fromEntries(mapData.stops.map(s=>[s.durak_id,s])), ll=id=>[pos[id].lat,pos[id].lon];
+  const order=o.yon==='donus'?mapData.routes[o.hat_id]:[...mapData.routes[o.hat_id]].reverse();
+  const bt=B.trips.reduce((x,y)=>y.peak_load>x.peak_load?y:x), st=o.stop_breakdown;
+  for(const [h,ids] of Object.entries(mapData.routes))if(h!==o.hat_id)L.polyline(ids.map(ll),{color:'#9CA3AF',weight:3,opacity:.5,dashArray:'6 6'}).addTo(amapLayer).bindTooltip(h.replace('14','14-')+' hattı');
+  order.slice(0,-1).forEach((id,k)=>L.polyline([ll(id),ll(order[k+1])],{color:HEX[bt.stop_status[k]],weight:8,opacity:.9}).addTo(amapLayer)
+    .bindTooltip(`${esc(pos[id].ad)} → ${esc(pos[order[k+1]].ad)}: ~${Math.round(bt.stop_loads[k])} yolcu · ${LBL[bt.stop_status[k]].toLocaleLowerCase('tr')}`));
+  const maxB=Math.max(1,...st.map(s=>s.predicted_boarding));
+  order.forEach((id,k)=>{
+    const s=st[k], neck=id===o.bottleneck_stop_id;
+    L.circleMarker(ll(id),{radius:s?5+12*Math.sqrt(s.predicted_boarding/maxB):5,color:neck?'#DC2626':'#1F2937',weight:neck?3:1.5,fillColor:'#fff',fillOpacity:.95}).addTo(amapLayer)
+      .bindPopup(`<b>${k+1}. ${esc(pos[id].ad)}</b>`+(s?`<br>Saatlik biniş ${s.predicted_boarding}, iniş ${s.estimated_alighting}<br>${bt.departure_time} seferinde araçta ~${Math.round(bt.stop_loads[k])} yolcu`:'<br>Son durak')+(neck?'<br><b>En çok biniş</b>':''));
+  });
+  amap.fitBounds(L.latLngBounds(mapData.stops.map(s=>[s.lat,s.lon])),{padding:[24,24]});
+  $('mapnote').textContent=mapData.temsili?'Durak konumları temsilidir':'';
+}
 function renderShap(x,o){
-  $('shapt').textContent=`TreeSHAP · ${o.bottleneck_stop_id} durağı, ${hm(o.saat,0)} · ortalama ${x.base_value.toFixed(1)} → tahmin ${x.predicted_passengers} kişi`;
+  $('shapt').textContent=`${o.bottleneck_stop_name}, ${hm(o.saat,0)} · genel ortalama ${Math.round(x.base_value)} → bu durakta beklenen ${x.predicted_passengers} biniş`;
   const c=x.contributions.slice(0,5), top=Math.max(1,...c.map(v=>Math.abs(v.shap_value)));
   $('shap').innerHTML=c.map(v=>`<div><div class="flex justify-between text-sm mb-1"><span>${esc(v.label)} <span class="text-gray-500">(${esc(v.display_value)})</span></span><b>${v.shap_value>0?'+':''}${v.shap_value.toFixed(1)} yolcu</b></div><div class="h-2 rounded-full bg-gray-100"><div class="g h-2 rounded-full ${v.shap_value>0?'bg-orange-500':'bg-lime-600'}" style="width:${Math.abs(v.shap_value)/top*100}%"></div></div></div>`).join('');
 }
 function renderDay(d,sel){
   const sg=v=>v<0?'−':'';
-  $('daysum').innerHTML=`Günlük ${n(d.total_predicted_passengers)} yolcu · ${d.baseline_total_trips} → ${d.ai_total_trips} sefer (+${d.extra_peak_trips_added} ek, ${d.midibus_offpeak_hours} saat midibüs) · ${d.prevented_stranded_passengers} yolcu kurtarıldı · yakıt ${sg(d.daily_fuel_saved_liters)}${Math.abs(d.daily_fuel_saved_liters).toFixed(1)} L/gün, ${sg(d.monthly_projected_savings_tl)}₺${n(Math.abs(d.monthly_projected_savings_tl))}/ay`;
-  $('plan').innerHTML=d.hourly_plan.map(h=>{const pk=Math.max(0,...h.stop_breakdown.map(s=>s.peak_bus_load));return `<tr class="border-t border-gray-100 ${h.saat===sel?'bg-orange-50 font-medium':''}"><td class="py-2 pr-4">${hm(h.saat,0)}</td><td class="pr-4">${n(h.total_boarding_demand)}</td><td class="pr-4">${Math.round(pk)}</td><td class="pr-4">${h.baseline_trips}× standart</td><td class="pr-4">${esc(h.ai_vehicle_label)}</td><td class="pr-4">${h.prevented_stranded||'—'}</td><td class="${h.fuel_saved_liters<0?'text-red-600':'text-lime-700'}">${h.fuel_saved_liters?sg(h.fuel_saved_liters)+Math.abs(h.fuel_saved_liters).toFixed(1)+' L':'—'}</td></tr>`}).join('');
+  const fl=d.daily_fuel_saved_liters;
+  $('daysum').innerHTML=`Günlük ${n(d.total_predicted_passengers)} yolcu · sefer ${d.baseline_total_trips} → ${d.ai_total_trips} · midibüs ${d.midibus_offpeak_hours} saat${d.fleet_limited_hours.length?` · filonun yetmediği saatler: ${d.fleet_limited_hours.map(h=>hm(h,0)).join(', ')}`:''} · durakta kalan ${d.baseline_stranded_passengers} → ${d.ai_stranded_passengers} · yakıt ${fl>0?'tasarrufu':'artışı'} ${Math.abs(fl).toFixed(1)} L/gün (₺${n(Math.abs(d.monthly_projected_savings_tl))}/ay)`;
+  $('plan').innerHTML=d.hourly_plan.map(h=>{const pk=h.baseline_peak_bus_load;return `<tr class="border-t border-gray-100 ${h.saat===sel?'bg-orange-50 font-medium':''}"><td class="py-2 pr-4">${hm(h.saat,0)}</td><td class="pr-4">${n(h.total_boarding_demand)}</td><td class="pr-4">${Math.round(pk)}</td><td class="pr-4">${h.baseline_trips} sefer</td><td class="pr-4 ${h.fleet_limited?'text-red-600':''}">${h.ai_trips} sefer${h.ai_vehicle_type==='midibus'?', midibüs':''}${h.extra_trips?` (${h.extra_trips} ek)`:''}${h.fleet_limited?' · filo yetersiz':''}</td><td class="pr-4">${h.baseline_stranded_passengers||h.ai_stranded_passengers?`${h.baseline_stranded_passengers} → ${h.ai_stranded_passengers}`:'—'}</td><td class="${h.fuel_saved_liters<0?'text-red-600':'text-lime-700'}">${h.fuel_saved_liters?(h.fuel_saved_liters>0?'−':'+')+Math.abs(h.fuel_saved_liters).toFixed(1)+' L':'—'}</td></tr>`}).join('');
 }
 function renderStops(o,B){
   const bt=B.trips.reduce((x,y)=>y.peak_load>x.peak_load?y:x);
-  $('stopsinfo').textContent=`Hat ${o.hat_id} · ${o.yon==='gidis'?'kampüse gidiş':'merkeze dönüş'} · ${hm(o.saat,0)} · mevcut tarifede en dolu sefer (${bt.departure_time}). Rahat: herkes oturuyor · Ayakta yolcu var: ${B.seated} koltuk dolu · Kritik yoğun: konfor sınırı (${B.comfortable_limit}) aşıldı. Senaryoyu Panel sekmesinden değiştirin.`;
-  $('stops').innerHTML=o.stop_breakdown.map((s,k)=>{const v=bt.stop_loads[k],L=LVL[bt.stop_status[k]],c=[bt.stop_status[k].charAt(0)+bt.stop_status[k].slice(1).toLocaleLowerCase('tr'),L[0],L[2]];return `<div class="p"><div class="flex justify-between items-center"><b class="text-lg">${s.order}. ${esc(s.durak_id)}</b><span class="w-3 h-3 rounded-full ${c[1]}"></span></div><div class="text-xs text-gray-500 truncate" title="${esc(s.durak_adi)}">${esc(s.durak_adi)}</div><div class="text-sm font-medium ${c[2]} mt-1">${c[0]}${s.durak_id===o.bottleneck_stop_id?' · en çok biniş':''}</div><div class="text-xs text-gray-500 mt-1">Biniş ${s.predicted_boarding} · iniş ${s.estimated_alighting}<br>${bt.departure_time} seferinde araçta ~${Math.round(v)} kişi (${B.seated} koltuk)</div></div>`}).join('');
+  $('stopsinfo').textContent=`${o.hat_id.replace('14','14-')} · ${o.yon==='gidis'?'kampüse gidiş':'merkeze dönüş'} · ${hm(o.saat,0)} · mevcut tarifedeki en kalabalık sefer (${bt.departure_time}). Koşulları Panel sekmesinden değiştirebilirsiniz.`;
+  $('stops').innerHTML=o.stop_breakdown.map((s,k)=>{const v=bt.stop_loads[k],L=LVL[bt.stop_status[k]],c=[LBL[bt.stop_status[k]],L[0],L[2]];return `<div class="p"><div class="flex justify-between items-center"><b class="truncate" title="${esc(s.durak_adi)}">${s.order}. ${esc(s.durak_adi)}</b><span class="w-3 h-3 shrink-0 rounded-full ${c[1]}"></span></div><div class="text-sm font-medium ${c[2]} mt-1">${c[0]}</div><div class="text-xs text-gray-500 mt-1">Saatlik biniş ${s.predicted_boarding}, iniş ${s.estimated_alighting}<br>Araçta yaklaşık ${Math.round(v)} yolcu</div></div>`}).join('');
 }
-let t;F.oninput=()=>{clearTimeout(t);t=setTimeout(load,200)};
+// Gün veya saat değişince sıcaklık/yağış o saatin tahminiyle güncellenir (yağış = şiddet, ihtimal değil)
+const GUNLER=['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'];
+function applyWx(){
+  if(!forecast.length){$('ctx').textContent=ctxBase;return}
+  const g=+F.day.value, h=+F.hour.value, w=forecast.find(x=>x.haftanin_gunu===g&&x.saat===h);
+  if(!w){$('ctx').textContent=ctxBase+' · bu gün ve saat için hava tahmini yok';return}
+  F.temperature.value=w.sicaklik_c; F.rain.value=Math.round(w.yagis_orani*100);
+  const d=new Date(w.tarih+'T00:00').toLocaleDateString('tr',{day:'numeric',month:'long'});
+  $('ctx').textContent=`${ctxBase} · Hava (${GUNLER[g]} ${d}, ${hm(h,0)}): ${w.sicaklik_c}°C, ${w.yagis_mm>0?w.yagis_mm+' mm yağış':'yağış beklenmiyor'}${w.yagis_ihtimali!=null?` (ihtimal %${w.yagis_ihtimali})`:''}`;
+}
+let t;F.oninput=e=>{
+  if(e.target===F.day||e.target===F.hour)applyWx();
+  else if((e.target===F.temperature||e.target===F.rain)&&!$('ctx').textContent.includes('elle ayarlandı'))$('ctx').textContent+=' · sıcaklık/yağış elle ayarlandı';
+  clearTimeout(t);t=setTimeout(load,200)};
 
 async function prefill(){
   const d=new Date();F.day.value=String((d.getDay()+6)%7);F.month.value=String(d.getMonth()+1);F.hour.value=String(Math.min(22,Math.max(7,d.getHours())));
   try{
-    const c=await api('/api/context'), o=c.oneri, notes=[];
+    const c=await api('/api/context'), o=c.oneri;
     for(const [k,f] of [['haftanin_gunu','day'],['ay','month'],['resmi_tatil','holiday'],['universite_durumu','calendar'],['saat','hour']])if(o[k]!=null)F[f].value=String(o[k]);
-    if(o.sicaklik_c!=null){F.temperature.value=Math.round(o.sicaklik_c);F.rain.value=Math.round(o.yagis_orani*100);notes.push(`Hava: ${o.sicaklik_c}°C, yağış %${Math.round(o.yagis_orani*100)} (${c.kaynaklar.hava})`)}
-    notes.push(`Takvim: ${c.kaynaklar.universite_durumu}`, `Tatil: ${c.kaynaklar.resmi_tatil}`, ...c.notlar.filter(x=>!x.startsWith('Konum')));
-    $('ctx').textContent='Bugünün koşullarıyla dolduruldu · '+notes.join(' · ');
+    forecast=c.hava_tahmini||[];
+    ctxBase='Bugünün koşulları: '+{normal:'eğitim dönemi',sinav:'sınav haftası',tatil:'akademik tatil'}[o.universite_durumu]+(o.resmi_tatil?', resmi tatil':'')
+      +(forecast.length?'':' · hava durumu alınamadı');
+    applyWx();
   }catch(e){$('ctx').textContent='Bugünün koşulları alınamadı; alanları elle ayarlayın.'}
 }
 
@@ -254,8 +309,8 @@ async function loadHistory(){
     const q=new URLSearchParams({days:$('hd').value});if($('hh').value)q.set('hat_id',$('hh').value);
     const h=await api('/api/history/daily?'+q);
     if(!h.days.length){
-      $('week').innerHTML=`<div class="empty w-full self-center">Henüz saha gözlemi yok. <a href="#model" class="text-orange-700 underline">Model</a> sekmesinden biniş sayımlarını CSV olarak yükleyin.</div>`;
-      $('log').innerHTML=`<tr><td class="py-3 text-gray-500" colspan="7">Kayıt yok · veritabanında toplam ${h.total_observations} gözlem.</td></tr>`;return;
+      $('week').innerHTML=`<div class="empty w-full self-center">Henüz yüklenmiş biniş verisi yok. Verileri <a href="#model" class="text-orange-700 underline">Model</a> sekmesinden CSV olarak yükleyebilirsiniz.</div>`;
+      $('log').innerHTML=`<tr><td class="py-3 text-gray-500" colspan="7">Bu dönemde kayıt yok.</td></tr>`;return;
     }
     const max=Math.max(1,...h.days.flatMap(d=>[d.gozlenen,d.tahmin]));
     $('week').innerHTML=h.days.map(d=>`<div class="flex-1 h-full flex flex-col justify-end text-center text-xs min-w-0"><b class="mb-1">${n(d.gozlenen)}</b><div class="relative rounded-t-lg bg-orange-400" style="height:${d.gozlenen/max*85}%"><i class="absolute inset-x-0 h-0.5 bg-gray-900" style="bottom:${d.gozlenen?d.tahmin/d.gozlenen*100:0}%" title="Tahmin ${n(d.tahmin)}"></i></div><span class="text-gray-500 mt-1 truncate">${dtr(d.tarih).slice(0,5)}</span></div>`).join('');
@@ -266,6 +321,7 @@ $('hh').onchange=$('hd').onchange=loadHistory;
 
 // ---------------- OTOBÜSLER (SQLite) ----------------
 // Doluluk seviyeleri (backend /api/schedule/occupancy ile aynı): [nokta, çubuk/rozet, yazı rengi]
+const LBL={'RAHAT':'Oturacak yer var','AYAKTA YOLCU VAR':'Ayakta yolcu var','KRİTİK YOĞUN':'Çok kalabalık','KAPASİTE AŞIMI':'Kapasite aşıldı'};
 const LVL={'RAHAT':['bg-lime-500','bg-lime-500','text-lime-700'],'AYAKTA YOLCU VAR':['bg-orange-500','bg-orange-400','text-orange-700'],'KRİTİK YOĞUN':['bg-red-500','bg-red-500','text-red-600'],'KAPASİTE AŞIMI':['bg-red-800','bg-red-800','text-red-800']};
 const DUR={seferde:['Seferde','bg-lime-100 text-lime-800'],beklemede:['Beklemede','bg-gray-100 text-gray-600'],bakimda:['Bakımda','bg-red-100 text-red-700']};
 let fleet=[];
@@ -276,11 +332,11 @@ async function loadFleet(){
     const all=await api('/api/fleet'); fleet=await api('/api/fleet?'+q);
     const soon=all.filter(v=>{const d=daysTo(v.sonraki_bakim);return d!==null&&d<=7&&v.durum!=='bakimda'});
     $('fkpi').innerHTML=[['Toplam araç',all.length,`${all.filter(v=>v.arac_tipi==='midibus').length} midibüs · ${all.filter(v=>v.arac_tipi==='standard').length} standart`],
-      ['Seferde',all.filter(v=>v.durum==='seferde').length,'aktif'],['Beklemede',all.filter(v=>v.durum==='beklemede').length,'yedek kapasite'],
-      ['Bakımda',all.filter(v=>v.durum==='bakimda').length,'hizmet dışı'],['Bakımı yaklaşan',soon.length,soon.length?soon.map(v=>esc(v.plaka)).join(', '):'7 gün içinde yok']]
+      ['Seferde',all.filter(v=>v.durum==='seferde').length,'hizmette'],['Beklemede',all.filter(v=>v.durum==='beklemede').length,'kullanılabilir'],
+      ['Bakımda',all.filter(v=>v.durum==='bakimda').length,'hizmet dışı'],['Bakımı yaklaşan',soon.length,soon.length?soon.map(v=>esc(v.plaka)).join(', '):'önümüzdeki 7 gün']]
       .map(([t,v,s],i)=>`<div class="p border-t-4 ${['!border-t-sky-500','!border-t-lime-500','!border-t-gray-300','!border-t-red-500','!border-t-yellow-400'][i]}"><div class="text-xs text-gray-500">${t}</div><div class="text-2xl font-bold my-1">${v}</div><div class="text-xs text-gray-500 truncate">${s}</div></div>`).join('');
     $('rows').innerHTML=fleet.length?fleet.map(v=>{const d=daysTo(v.sonraki_bakim),late=d!==null&&d<0,soon=d!==null&&d<=7;return `<tr class="border-t border-gray-100 hover:bg-orange-50"><td class="py-2.5 pr-4 font-medium">${esc(v.plaka)}</td><td class="pr-4">${v.hat_id}</td><td class="pr-4">${v.arac_tipi==='midibus'?'Midibüs 45':'Standart 90'}</td><td class="pr-4"><select data-st="${v.id}" class="text-xs rounded-md px-2 py-1 border-0 ${DUR[v.durum][1]}">${Object.entries(DUR).map(([k,[l]])=>`<option value="${k}" ${k===v.durum?'selected':''}>${l}</option>`).join('')}</select></td><td class="pr-4">${esc(v.surucu||'—')}</td><td class="pr-4">${v.model_yili??'—'}</td><td class="pr-4">${v.kilometre!=null?n(v.kilometre)+' km':'—'}</td><td class="pr-4">${v.yakit_pct!=null?`<span class="${v.yakit_pct<25?'text-red-600 font-medium':''}">%${v.yakit_pct}</span>`:'—'}</td><td class="pr-4 ${late?'text-red-600 font-medium':soon?'text-orange-700 font-medium':''}">${dtr(v.sonraki_bakim)}${late?' (gecikti)':''}</td><td class="text-right"><button class="b !py-1 !px-2 text-xs" data-ed="${v.id}">Düzenle</button> <button class="b bd !py-1 !px-2 text-xs" data-del="${v.id}">Sil</button></td></tr>`}).join('')
-      :`<tr><td colspan="10" class="py-3"><div class="empty">${all.length?'Filtreye uyan araç yok.':'Henüz araç kaydı yok. “+ Araç ekle” ile filonuzu girin.'}</div></td></tr>`;
+      :`<tr><td colspan="10" class="py-3"><div class="empty">${all.length?'Filtreye uyan araç yok.':'Henüz araç kaydı yok.'}</div></td></tr>`;
   }catch(e){$('rows').innerHTML=`<tr><td colspan="10" class="py-3 text-red-700">${esc(e.message)}</td></tr>`}
 }
 $('fh').onchange=$('fs').onchange=loadFleet;
@@ -313,34 +369,34 @@ $('rows').addEventListener('change',async e=>{
 });
 
 // ---------------- MODEL ----------------
-const EV={BASE_TRAINING:'Temel eğitim',INCREMENTAL_UPDATE:'Artımlı öğrenme'};
+const EV={BASE_TRAINING:'İlk eğitim',INCREMENTAL_UPDATE:'Güncelleme'};
 async function loadModel(){
   try{
     const [info,log,ver,dr]=await Promise.all([api('/api/model/info'),api('/api/model/learning-log?limit=30'),api('/api/model/versions'),api('/api/drift/state')]);
     const m=info.metrics||{};
     $('mv').textContent='Model v'+info.version;$('mv').hidden=false;
-    $('mkpi').innerHTML=[['Aktif versiyon','v'+info.version,'son güncelleme '+(info.last_updated||'').replace('T',' ')],['Test MAE',m.mae??'—','yolcu (v1 test seti)'],['R²',m.r2??'—','v1 test seti'],['Karar ağacı',m.total_trees??'—','toplam ağaç sayısı'],
-      ['Son artımlı öğrenme',m.last_incremental_pre_mae!=null?`${m.last_incremental_pre_mae} → ${m.last_incremental_post_mae}`:'—','MAE önce → sonra (holdout)']]
+    $('mkpi').innerHTML=[['Aktif sürüm','v'+info.version,'güncelleme: '+(info.last_updated||'').replace('T',' ')],['Ortalama hata',m.mae!=null?`${m.mae} yolcu`:'—','test verisinde, durak-saat başına'],['Açıklanan varyans',m.r2!=null?`%${Math.round(m.r2*100)}`:'—','R², test verisi'],['Karar ağacı',m.total_trees??'—','model büyüklüğü'],
+      ['Son güncelleme etkisi',m.last_incremental_pre_mae!=null?`${m.last_incremental_pre_mae} → ${m.last_incremental_post_mae}`:'—','yeni veride hata, önce → sonra']]
       .map(([t,v,s],i)=>`<div class="p border-t-4 ${['!border-t-orange-500','!border-t-lime-500','!border-t-sky-500','!border-t-gray-300','!border-t-yellow-400'][i]}"><div class="text-xs text-gray-500">${t}</div><div class="text-2xl font-bold my-1">${v}</div><div class="text-xs text-gray-500 truncate">${s}</div></div>`).join('');
-    $('learn').innerHTML=log.entries.slice().reverse().map(e=>{const base=e.event==='BASE_TRAINING';return `<tr class="border-t border-gray-100"><td class="py-2 pr-4">${esc((e.timestamp||'').replace('T',' '))}</td><td class="pr-4">v${e.version}</td><td class="pr-4">${esc(EV[e.event]||e.event)}</td><td class="pr-4">${n(base?e.new_rows:e.new_samples_learned)}</td><td class="pr-4">${base?'test '+e.test_mae:`${e.pre_update_mae} → ${e.post_update_mae}`}</td><td class="pr-4">${base||e.retention_mae_before==null?'—':`${e.retention_mae_before} → ${e.retention_mae_after}`}</td><td>${base?'—':e.drift_detected?'<span class="text-red-600">Evet</span>':'Hayır'}</td></tr>`}).join('')||'<tr><td class="py-2 text-gray-500" colspan="7">Kayıt yok.</td></tr>';
+    $('learn').innerHTML=log.entries.slice().reverse().map(e=>{const base=e.event==='BASE_TRAINING';return `<tr class="border-t border-gray-100"><td class="py-2 pr-4">${esc((e.timestamp||'').replace('T',' '))}</td><td class="pr-4">v${e.version}</td><td class="pr-4">${esc(EV[e.event]||e.event)}</td><td class="pr-4">${n(base?e.new_rows:e.new_samples_learned)}</td><td class="pr-4">${base?e.test_mae:`${e.pre_update_mae} → ${e.post_update_mae}`}</td><td class="pr-4">${base||e.retention_mae_before==null?'—':`${e.retention_mae_before} → ${e.retention_mae_after}`}</td><td>${base?'—':e.drift_detected?'Var':'Yok'}</td></tr>`}).join('')||'<tr><td class="py-2 text-gray-500" colspan="7">Kayıt yok.</td></tr>';
     $('vers').innerHTML=ver.versions.map(v=>`<li class="flex justify-between border-t border-gray-100 pt-1.5"><span>v${v.version}${v.version===ver.active_version?' <b class="text-orange-700">· aktif</b>':''}</span><span class="text-gray-500">${(v.size_bytes/1024).toFixed(0)} KB</span></li>`).join('')||'<li class="text-gray-500">Versiyon yok.</li>';
     renderDrift(dr);
   }catch(e){$('mkpi').innerHTML=`<div class="p col-span-full text-sm text-red-700">${esc(e.message)}</div>`}
   api('/api/explain/global',{sample_size:500},{ms:30000}).then(g=>{
     const top=Math.max(1,...g.ranking.map(r=>r.mean_abs_shap));
-    $('gimp').innerHTML=`<p class="text-xs text-gray-500">${g.sample_size} kayıt · kaynak: ${g.sample_source==='replay_buffer'?'deneyim havuzu':'eğitim verisi'}</p>`+g.ranking.map(r=>`<div><div class="flex justify-between text-sm mb-1"><span>${esc(r.label)}</span><b>±${r.mean_abs_shap.toFixed(2)} yolcu · %${r.importance_pct}</b></div><div class="h-2 rounded-full bg-gray-100"><div class="g h-2 rounded-full bg-orange-500" style="width:${r.mean_abs_shap/top*100}%"></div></div></div>`).join('');
+    $('gimp').innerHTML=`<p class="text-xs text-gray-500">${g.sample_size} kayıt üzerinden</p>`+g.ranking.map(r=>`<div><div class="flex justify-between text-sm mb-1"><span>${esc(r.label)}</span><b>%${r.importance_pct}</b></div><div class="h-2 rounded-full bg-gray-100"><div class="g h-2 rounded-full bg-orange-500" style="width:${r.mean_abs_shap/top*100}%"></div></div></div>`).join('');
   }).catch(e=>{$('gimp').innerHTML=`<p class="text-sm text-red-700">${esc(e.message)}</p>`});
 }
 function renderDrift(d){
   const cell=(l,v,s)=>`<div class="rounded-xl bg-gray-50 p-3"><div class="text-xs text-gray-500">${l}</div><div class="text-lg font-bold">${v}</div><div class="text-xs text-gray-500">${s}</div></div>`;
-  $('drift').innerHTML=cell('Ardışık sapma günü',`${d.consecutive_drift_days} / ${d.min_persistence_days}`,'öğrenme için gereken')+cell('Page-Hinkley',d.page_hinkley_stat,'birikmiş eşik aşımı')+cell('Hata eşiği (MAE)',d.mae_threshold,`temel MAE ${(+d.baseline_mae).toFixed(2)}`)+cell('Yön',d.last_drift_sign>0?'Talep artıyor':d.last_drift_sign<0?'Talep azalıyor':'—',`yön tutarlılığı ≥ %${Math.round(d.min_directional_consistency*100)}`);
+  $('drift').innerHTML=cell('Ardışık sapma',`${d.consecutive_drift_days} / ${d.min_persistence_days} gün`,'güncelleme için gereken süre')+cell('Eğilim',d.last_drift_sign>0?'Talep artıyor':d.last_drift_sign<0?'Talep azalıyor':'Değişim yok','son değerlendirme')+cell('Hata eşiği',`${(+d.mae_threshold).toFixed(1)} yolcu`,`modelin olağan hatası ${(+d.baseline_mae).toFixed(1)}`)+cell('Birikmiş sapma',(+d.page_hinkley_stat).toFixed(1),'eşik üstü hata toplamı');
 }
 $('dreset').onclick=async()=>{try{await api('/api/drift/reset',{});loadModel()}catch(e){showErr(e.message)}};
 $('mreload').onclick=async e=>{e.target.disabled=true;try{await api('/api/model/reload',{});loadModel();dayCache.clear();load()}catch(err){showErr(err.message)}finally{e.target.disabled=false}};
 $('mtrain').onclick=async e=>{
-  if(!confirm('Model tarihsel veriyle sıfırdan eğitilecek (v1). Artımlı öğrenilen versiyonlar ve öğrenme günlüğü sıfırlanır. Devam edilsin mi?'))return;
+  if(!confirm('Model tarihsel veriyle yeniden eğitilecek ve sonradan yapılan güncellemeler silinecek. Devam edilsin mi?'))return;
   e.target.disabled=true;e.target.textContent='Eğitiliyor…';
-  try{const r=await api('/api/model/train',{},{ms:600000});$('ores').innerHTML=`<p class="text-lime-700 font-medium">v1 eğitildi · test MAE ${r.metrics.mae}, R² ${r.metrics.r2}, ${r.metrics.total_trees} ağaç.</p>`;dayCache.clear();loadModel();load()}
+  try{const r=await api('/api/model/train',{},{ms:600000});$('ores').innerHTML=`<p class="text-lime-700 font-medium">Model yeniden eğitildi · ortalama hata ${r.metrics.mae} yolcu.</p>`;dayCache.clear();loadModel();load()}
   catch(err){showErr(err.message)}finally{e.target.disabled=false;e.target.textContent='Sıfırdan eğit (v1)'}
 };
 const COLS=['tarih','durak_id','hat_id','yon','universite_durumu','saat','haftanin_gunu','ay','resmi_tatil','sicaklik_c','yagis_orani','yolcu_sayisi'];
@@ -366,10 +422,11 @@ $('oup').onclick=async e=>{
     if(mode==='save')html=`<p class="text-lime-700 font-medium">${esc(r.message)}</p>`;
     else{
       const a=r.drift_analysis, cls=r.updated?'border-lime-500 bg-lime-50':'border-yellow-400 bg-yellow-50';
-      html=`<div class="rounded-xl border-l-4 ${cls} px-4 py-3"><p class="font-medium">${r.updated?`Model güncellendi → v${r.version}`:'Model güncellenmedi'}</p><p class="mt-1">${esc(a?a.reason:r.reason||'')}</p>`;
-      if(r.updated)html+=`<p class="mt-1 text-gray-600">Holdout MAE ${r.pre_update_mae} → ${r.post_update_mae} (%${r.error_reduction_pct} iyileşme) · unutma kontrolü ${r.retention_mae_before??'—'} → ${r.retention_mae_after??'—'} · ${r.new_samples_learned} kayıt öğrenildi</p>`;
-      if(a&&a.affected_stops.length)html+=`<p class="mt-1 text-gray-600">Sapma görülen duraklar: ${a.affected_stops.slice(0,5).map(s=>`${esc(s.durak_id)} (${s.mean_shift>0?'+':''}${s.mean_shift})`).join(', ')}</p>`;
-      if(a&&a.filtered_outlier_records)html+=`<p class="mt-1 text-gray-600">${a.filtered_outlier_records} uç değer eğitimden çıkarıldı.</p>`;
+      const ST={NORMAL:'Tahminler gerçekleşen değerlerle uyumlu; güncelleme gerekmedi.',TRANSIENT_ANOMALY:'Sapma tek bir döneme ait görünüyor; kalıcı olup olmadığı izleniyor, model güncellenmedi.',CONCEPT_DRIFT:'Birden fazla günde tutarlı bir talep değişimi tespit edildi.'};
+      html=`<div class="rounded-xl border-l-4 ${cls} px-4 py-3"><p class="font-medium">${r.updated?`Model güncellendi (v${r.version})`:'Model güncellenmedi'}</p><p class="mt-1">${a?ST[a.status]+` Ortalama hata ${a.observed_mae} yolcu.`:esc(r.reason||'')}</p>`;
+      if(r.updated)html+=`<p class="mt-1 text-gray-600">Yeni veride hata ${r.pre_update_mae} → ${r.post_update_mae} yolcu · önceki veride ${r.retention_mae_before??'—'} → ${r.retention_mae_after??'—'} · ${r.new_samples_learned} kayıt kullanıldı</p>`;
+      if(a&&a.affected_stops.length)html+=`<p class="mt-1 text-gray-600">Farkın en belirgin olduğu duraklar: ${a.affected_stops.slice(0,5).map(s=>`${esc(s.durak_id)} (${s.mean_shift>0?'+':''}${s.mean_shift})`).join(', ')}</p>`;
+      if(a&&a.filtered_outlier_records)html+=`<p class="mt-1 text-gray-600">${a.filtered_outlier_records} olağandışı kayıt hesaba katılmadı.</p>`;
       html+='</div>';
     }
     $('ores').innerHTML=html; loadModel(); loadHistory(); if(r.updated){dayCache.clear();load()}
@@ -378,7 +435,7 @@ $('oup').onclick=async e=>{
 };
 
 // ---------------- Sayfa yönlendirme ----------------
-const PAGES={panel:'Komuta Merkezi',gecmis:'Geçmiş Veriler',duraklar:'Duraklar',otobusler:'Otobüsler',model:'Model ve Sürekli Öğrenme'};
+const PAGES={panel:'Yönetim Paneli',gecmis:'Geçmiş Veriler',duraklar:'Duraklar',otobusler:'Otobüsler',model:'Tahmin Modeli'};
 const LOADERS={gecmis:loadHistory,otobusler:loadFleet,model:loadModel};
 function route(){
   const k=PAGES[location.hash.slice(1)]?location.hash.slice(1):'panel';
@@ -387,7 +444,7 @@ function route(){
   $('title').textContent=PAGES[k];scrollTo(0,0);
   if(LOADERS[k])LOADERS[k]();
 }
-$('out').onclick=()=>{api('/api/auth/logout',{}).catch(()=>{}).finally(goLogin)};
+$('out').onclick=()=>{api('/api/auth/logout',{}).catch(()=>{}).finally(()=>goLogin())};
 addEventListener('hashchange',route);
 
 // Oturum kontrolü, ardından veriler
@@ -397,7 +454,7 @@ api('/api/auth/me').then(async()=>{
   route();
   await prefill();
   load();
-}).catch(e=>{if(!/Oturum/.test(e.message))showErr('Sunucuya ulaşılamadı: '+e.message+'. API çalışıyor mu? (uvicorn hackathon.api.app:app)')});
+}).catch(e=>{if(!/Oturum/.test(e.message))showErr('Sunucuya ulaşılamadı. Lütfen daha sonra tekrar deneyin.')});
 </script>
 </body>
 </html>

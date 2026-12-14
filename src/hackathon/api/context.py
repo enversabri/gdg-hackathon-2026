@@ -102,35 +102,55 @@ def nearest_stop(lat: float, lon: float, stops: list[dict[str, Any]]) -> dict[st
 
 
 # ------------------------------------------------------------------------------
-# HAVA DURUMU
+# HAVA DURUMU (Open-Meteo saatlik tahmin, 7 gün)
 # ------------------------------------------------------------------------------
-def get_weather(lat: float, lon: float, now: dt.datetime) -> dict[str, Any] | None:
-    key = f"wx:{lat:.2f}:{lon:.2f}:{now:%Y%m%d%H}"
+# Model, eğitim verisinde "yagis_orani" alanını yağış ŞİDDETİ olarak öğrendi:
+# yağmıyorsa 0, yağıyorsa 0.05-1.0. Bu nedenle yağış ihtimali değil, tahmin edilen
+# saatlik yağış miktarı (mm) şiddete çevrilir. ~2.5 mm/saat ve üzeri = kuvvetli (1.0).
+HEAVY_RAIN_MM_PER_HOUR = 2.5
+MAX_DISTANCE_FROM_CITY_KM = 50
+
+
+def rain_intensity(mm: float) -> float:
+    if mm is None or mm <= 0:
+        return 0.0
+    return round(min(1.0, max(0.05, mm / HEAVY_RAIN_MM_PER_HOUR)), 2)
+
+
+def get_forecast(lat: float, lon: float, now: dt.datetime) -> dict[tuple[str, int], dict[str, Any]] | None:
+    """{(YYYY-AA-GG, saat): {sicaklik_c, yagis_orani, yagis_mm, yagis_ihtimali}}"""
+    key = f"fc:{lat:.2f}:{lon:.2f}:{now:%Y%m%d%H}"
 
     def load():
         params = urllib.parse.urlencode(
             {
                 "latitude": f"{lat:.4f}",
                 "longitude": f"{lon:.4f}",
-                "current": "temperature_2m,precipitation",
-                "hourly": "precipitation_probability",
+                "hourly": "temperature_2m,precipitation,precipitation_probability",
                 "timezone": "Europe/Istanbul",
-                "forecast_days": 1,
+                "forecast_days": 7,
             }
         )
         data = fetch_json(f"https://api.open-meteo.com/v1/forecast?{params}")
-        temp = float(data["current"]["temperature_2m"])
-        prob = None
-        hourly = data.get("hourly", {})
-        stamp = now.strftime("%Y-%m-%dT%H:00")
-        if stamp in hourly.get("time", []):
-            prob = hourly["precipitation_probability"][hourly["time"].index(stamp)]
-        if prob is None:
-            prob = 100 if float(data["current"].get("precipitation") or 0) > 0 else 0
-        return {"sicaklik_c": round(temp, 1), "yagis_orani": round(float(prob) / 100, 2)}
+        h = data["hourly"]
+        out = {}
+        for i, stamp in enumerate(h["time"]):
+            day, hour = stamp[:10], int(stamp[11:13])
+            mm = h.get("precipitation", [None] * len(h["time"]))[i]
+            prob = h.get("precipitation_probability", [None] * len(h["time"]))[i]
+            temp = h["temperature_2m"][i]
+            if temp is None:
+                continue
+            out[(day, hour)] = {
+                "sicaklik_c": round(float(temp), 1),
+                "yagis_mm": round(float(mm or 0.0), 1),
+                "yagis_orani": rain_intensity(float(mm or 0.0)),
+                "yagis_ihtimali": None if prob is None else int(prob),
+            }
+        return out
 
     try:
-        return _cached(key, 900, load)
+        return _cached(key, 1800, load)
     except Exception:
         return None
 
@@ -208,9 +228,21 @@ def build_context(
     else:
         hat_id, durak_id, yon = None, None, ("gidis" if saat < 13 else "donus")
 
-    weather = get_weather(lat, lon, now) if external else None
+    # Hat Erzincan'da: konum şehirden uzaksa hava durumu Erzincan için alınır
+    wx_lat, wx_lon, wx_src = lat, lon, ("cihaz" if from_device else "varsayilan")
+    if from_device and haversine_m(lat, lon, *default_location) > MAX_DISTANCE_FROM_CITY_KM * 1000:
+        wx_lat, wx_lon, wx_src = default_location[0], default_location[1], "varsayilan"
+        notes.append("Konumunuz Erzincan dışında; hava durumu Erzincan için alındı.")
+
+    forecast = get_forecast(wx_lat, wx_lon, now) if external else None
+    weather = forecast.get((now.date().isoformat(), saat)) if forecast else None
     if weather is None:
         notes.append("Hava durumu alınamadı; sıcaklık ve yağış elle girilmeli.")
+    hourly_forecast = [
+        {"tarih": d, "haftanin_gunu": dt.date.fromisoformat(d).weekday(), "saat": h, **v}
+        for (d, h), v in sorted((forecast or {}).items())
+        if 7 <= h <= 22 and d >= now.date().isoformat()  # bugünün geçmiş saatleri dahil
+    ]
     holiday, holiday_src = is_public_holiday(now.date()) if external else (
         (now.month, now.day) in FIXED_HOLIDAYS, "sabit tarihli tatiller (dini bayramlar hariç)"
     )
@@ -233,7 +265,10 @@ def build_context(
             "universite_durumu": uni,
             "sicaklik_c": weather["sicaklik_c"] if weather else None,
             "yagis_orani": weather["yagis_orani"] if weather else None,
+            "yagis_ihtimali": weather["yagis_ihtimali"] if weather else None,
         },
+        "hava_tahmini": hourly_forecast,
+        "hava_konumu": {"lat": wx_lat, "lon": wx_lon, "kaynak": wx_src},
         "kaynaklar": {
             "hava": "Open-Meteo" if weather else None,
             "resmi_tatil": holiday_src,

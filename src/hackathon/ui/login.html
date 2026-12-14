@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Yönetici Girişi · Erzincan Akıllı Ulaşım</title>
+<title>Yönetici girişi · Erzincan Akıllı Ulaşım</title>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <style>
@@ -36,29 +36,29 @@ body{font-family:Roboto,system-ui,sans-serif;color:#111827;background:#F6F7F9}
 
   <div class="relative max-w-6xl mx-auto px-4 py-8 lg:py-16 grid lg:grid-cols-2 gap-10 items-center">
     <div class="hidden lg:block">
-      <h1 class="text-5xl font-bold leading-tight">Komuta merkezine<br>hoş geldiniz.</h1>
+      <h1 class="text-5xl font-bold leading-tight">Yönetim paneli</h1>
       <div class="bar w-12 h-0.5 bg-yellow-400 mt-5"></div>
-      <p class="text-gray-100 mt-6 max-w-md leading-relaxed">Durak yoğunluğunu, ek sefer önerilerini, filo durumunu ve yakıt tasarrufunu tek ekrandan yönetin.</p>
+      <p class="text-gray-100 mt-6 max-w-md leading-relaxed">Durak yoğunluğu tahminleri, sefer planı, araç kayıtları ve tahmin modeli.</p>
       <ul class="mt-8 space-y-3 text-sm">
-        <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-orange-500"></span>20 durakta anlık darboğaz takibi</li>
-        <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-orange-500"></span>Sabit ve AI kalkış çizelgesi karşılaştırması</li>
-        <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-orange-500"></span>Araç kayıtları ve bakım takvimi</li>
+        <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-orange-500"></span>Durak ve saat bazında doluluk tahmini</li>
+        <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-orange-500"></span>Mevcut tarife ile önerilen planın karşılaştırması</li>
+        <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-orange-500"></span>Araç kayıtları ve bakım takibi</li>
       </ul>
     </div>
 
     <section class="card w-full max-w-md mx-auto lg:mr-0 bg-white text-gray-900 border border-gray-200 border-t-2 border-t-yellow-400 rounded-3xl shadow-2xl p-6 sm:p-8" aria-labelledby="bas">
       <span class="grid place-items-center w-11 h-11 rounded-xl bg-orange-100 text-orange-600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
       <h2 id="bas" class="text-2xl font-bold mt-4">Yönetici girişi</h2>
-      <p class="text-sm text-gray-600 mt-1">Devam etmek için hesabınızla oturum açın.</p>
+      <p class="text-sm text-gray-600 mt-1">Devam etmek için oturum açın.</p>
 
       <div id="err" role="alert" class="hidden rounded-xl border-l-4 border-red-600 bg-red-50 text-red-800 px-4 py-3 text-sm mt-5"></div>
 
       <form id="lf" class="mt-6 space-y-4" novalidate>
-        <label class="block text-xs text-gray-500">Kullanıcı adı veya e-posta
+        <label class="block text-xs text-gray-500">Kullanıcı adı
           <input class="f" name="u" type="text" autocomplete="username" required>
         </label>
         <div>
-          <div class="flex justify-between text-xs text-gray-500"><label for="pw">Şifre</label><a href="mailto:info@example.com?subject=Şifre%20sıfırlama" class="text-orange-700 hover:underline">Şifremi unuttum</a></div>
+          <div class="text-xs text-gray-500"><label for="pw">Şifre</label></div>
           <div class="relative">
             <input id="pw" class="f pr-24" name="p" type="password" autocomplete="current-password" required>
             <button type="button" id="eye" class="absolute right-1 top-1/2 -translate-y-1/2 mt-[.175rem] rounded-lg px-3 min-h-[36px] text-xs font-medium text-gray-600 hover:text-orange-700" aria-pressed="false">Göster</button>
@@ -68,7 +68,7 @@ body{font-family:Roboto,system-ui,sans-serif;color:#111827;background:#F6F7F9}
         <button type="submit" class="w-full rounded-xl px-5 py-3 min-h-[48px] font-medium text-white bg-orange-600 hover:bg-orange-700">Giriş yap</button>
       </form>
 
-      <p class="text-xs text-gray-500 mt-6 leading-relaxed border-t border-gray-100 pt-4">Bu alan yalnızca yetkili belediye ve kooperatif yöneticileri içindir. Erişim için <a class="text-orange-700 hover:underline" href="index.html#demo">demo talep edin</a> veya <a class="text-orange-700 hover:underline" href="mailto:info@example.com">bize yazın</a>.</p>
+      <p class="text-xs text-gray-500 mt-6 leading-relaxed border-t border-gray-100 pt-4">Bu alan yalnızca yetkili personel içindir. Erişim için sistem yöneticinize başvurun.</p>
     </section>
   </div>
 </main>
@@ -81,7 +81,7 @@ F.onsubmit=e=>{
   const bad=[F.u,F.p].filter(i=>!i.value.trim());
   [F.u,F.p].forEach(i=>i.setAttribute('aria-invalid',bad.includes(i)));
   if(bad.length){
-    err.textContent=bad.length===2?'Kullanıcı adı ve şifre gerekli.':bad[0]===F.u?'Kullanıcı adınızı girin.':'Şifrenizi girin.';
+    err.textContent=bad.length===2?'Kullanıcı adı ve şifre gerekli.':bad[0]===F.u?'Kullanıcı adını girin.':'Şifrenizi girin.';
     err.classList.remove('hidden');bad[0].focus();
     F.classList.remove('shake');void F.offsetWidth;F.classList.add('shake');return;
   }
@@ -89,6 +89,8 @@ F.onsubmit=e=>{
   login(F.u.value.trim(), F.p.value, F.r.checked);
 };
 const API=location.protocol==='file:'?'http://localhost:8000':'';
+{const n=new URLSearchParams(location.search).get('neden');
+ if(n){err.textContent=n==='oturum'?'Oturumunuz doğrulanamadı veya süresi doldu. Lütfen tekrar giriş yapın.':'Devam etmek için giriş yapın.';err.classList.remove('hidden');history.replaceState(null,'',location.pathname)}}
 const btn=F.querySelector('button[type=submit]');
 function fail(msg){
   err.textContent=msg;err.classList.remove('hidden');
@@ -109,7 +111,7 @@ async function login(username,password,remember){
     }catch(_){}
     location.href='admin.html';
   }catch(e){
-    fail('Sunucuya ulaşılamadı. API çalışıyor mu? (uvicorn hackathon.api.app:app)');
+    fail('Sunucuya ulaşılamadı. Lütfen daha sonra tekrar deneyin.');
   }finally{
     btn.disabled=false;btn.textContent='Giriş yap';
   }

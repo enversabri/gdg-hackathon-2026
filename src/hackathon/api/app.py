@@ -12,6 +12,8 @@ Katmanlar:
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import re
 import secrets
@@ -36,7 +38,7 @@ from hackathon.ai.constants import (
 from hackathon.ai.explainer import DemandExplainer
 from hackathon.ai.predict import Predictor
 from hackathon.ai.train import incremental_learn, train_model
-from hackathon.core.constants import BUS_SPECS, DIESEL_PRICE_TL, ROUTE_CONFIGS
+from hackathon.core.constants import BUS_SPECS, DIESEL_PRICE_TL, ROUTE_CONFIGS, STOP_COORDS_APPROX
 from hackathon.core.occupancy import build_occupancy
 from hackathon.core.optimizer import FleetOptimizer
 from hackathon.core.scheduler import DynamicHeadwayScheduler
@@ -94,6 +96,13 @@ class ServiceState:
     def open_db(self) -> None:
         self.db = Database(settings.db_path)
 
+    def active_fleet(self, hat_id: str) -> int | None:
+        """Otobüsler kaydındaki, bakımda olmayan araç sayısı (kayıt yoksa None -> varsayılan filo)."""
+        if self.db is None:
+            return None
+        n = sum(1 for v in self.db.list_vehicles(hat_id=hat_id) if v["durum"] != "bakimda")
+        return n or None
+
     def load(self) -> None:
         with self.lock:
             try:
@@ -103,7 +112,7 @@ class ServiceState:
                 self.load_error = str(exc)
                 return
             self.predictor = predictor
-            self.optimizer = FleetOptimizer(predictor)
+            self.optimizer = FleetOptimizer(predictor, fleet_provider=self.active_fleet)
             self.explainer = DemandExplainer(predictor)
             self.load_error = None
 
@@ -149,8 +158,13 @@ def get_predictor() -> Predictor:
     return state.predictor
 
 
-# Oturum jetonları bellekte tutulur (sunucu yeniden başlarsa yeniden giriş gerekir).
-_tokens: dict[str, float] = {}
+# Oturum jetonu imzalıdır (HMAC-SHA256) ve süresini kendi içinde taşır: sunucu
+# yeniden başlasa (--reload) ya da birden fazla worker çalışsa da geçerli kalır.
+# Çıkış yapılan jetonlar süreleri dolana kadar bellekteki listede tutulur.
+_TOKEN_SECRET = hashlib.sha256(
+    f"erzincan-rota:{settings.admin_username}:{settings.admin_password}".encode("utf-8")
+).digest()
+_revoked: dict[str, float] = {}
 _tokens_lock = threading.Lock()
 
 
@@ -158,26 +172,26 @@ def _same(a: str, b: str) -> bool:
     return secrets.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
 
 
+def _sign(payload: str) -> str:
+    return hmac.new(_TOKEN_SECRET, payload.encode("ascii"), hashlib.sha256).hexdigest()
+
+
 def _issue_token() -> tuple[str, int]:
-    token = secrets.token_urlsafe(32)
-    expires = time.time() + settings.token_ttl_minutes * 60
-    with _tokens_lock:
-        now = time.time()
-        for t in [t for t, exp in _tokens.items() if exp < now]:
-            _tokens.pop(t, None)
-        _tokens[token] = expires
-    return token, int(expires)
+    expires = int(time.time() + settings.token_ttl_minutes * 60)
+    payload = f"{expires}.{secrets.token_hex(8)}"
+    return f"{payload}.{_sign(payload)}", expires
 
 
 def _token_valid(token: str) -> bool:
+    try:
+        exp_str, nonce, sig = token.split(".")
+        expires = int(exp_str)
+    except ValueError:
+        return False
+    if not _same(sig, _sign(f"{exp_str}.{nonce}")) or expires < time.time():
+        return False
     with _tokens_lock:
-        exp = _tokens.get(token)
-        if exp is None:
-            return False
-        if exp < time.time():
-            _tokens.pop(token, None)
-            return False
-        return True
+        return token not in _revoked
 
 
 def _bearer(authorization: str | None) -> str | None:
@@ -328,6 +342,36 @@ def list_stops() -> list[dict[str, Any]]:
     return out
 
 
+@system.get("/map", summary="Harita için durak konumları ve hat güzergâhları")
+def route_map() -> dict[str, Any]:
+    """
+    Durak koordinatları durak CSV'sinde (enlem/boylam) varsa oradan, yoksa
+    temsili yaklaşık konumlardan gelir; "temsili" alanı bunu belirtir.
+    """
+    csv_stops = {s["durak_id"]: s for s in load_stops()}
+    stops, approx = [], False
+    for sid in sorted({s for cfg in ROUTE_CONFIGS.values() for s in cfg["stops_from_campus"]}):
+        info = csv_stops.get(sid, {})
+        lat, lon = info.get("lat"), info.get("lon")
+        if lat is None or lon is None:
+            lat, lon = STOP_COORDS_APPROX[sid]
+            approx = True
+        stops.append(
+            {
+                "durak_id": sid,
+                "ad": info.get("ad", sid),
+                "lat": lat,
+                "lon": lon,
+                "hatlar": [h for h, cfg in ROUTE_CONFIGS.items() if sid in cfg["stops_from_campus"]],
+            }
+        )
+    return {
+        "temsili": approx,
+        "stops": stops,
+        "routes": {h: cfg["stops_from_campus"] for h, cfg in ROUTE_CONFIGS.items()},
+    }
+
+
 @system.get(
     "/context",
     summary="Konum ve takvimden tahmin formunu otomatik doldur",
@@ -387,9 +431,12 @@ def me() -> dict[str, Any]:
 @auth_router.post("/logout", response_model=MessageResponse, summary="Oturumu kapat")
 def logout(authorization: str | None = Header(default=None)) -> MessageResponse:
     token = _bearer(authorization)
-    if token:
+    if token and _token_valid(token):
+        now = time.time()
         with _tokens_lock:
-            _tokens.pop(token, None)
+            for t in [t for t, exp in _revoked.items() if exp < now]:
+                _revoked.pop(t, None)
+            _revoked[token] = float(token.split(".")[0])
     return MessageResponse(message="Oturum kapatıldı.")
 
 
