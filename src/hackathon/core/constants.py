@@ -83,3 +83,11 @@ STOP_COORDS_APPROX: dict[str, tuple[float, float]] = {
     "D19": (39.7200, 39.5020),
     "D20": (39.7150, 39.5100),
 }
+
+# Kapalı (kabinli) duraklar — TEMSİLİ. duraklar_14ab.csv dosyasına "kapali_durak"
+# sütunu (true/false) eklenirse bu liste yerine o kullanılır.
+SHELTERED_STOPS_APPROX: set[str] = {"D01", "D07", "D08", "D10", "D13", "D17"}
+
+# Yaya yürüme hızı (metre/dakika) ve sokak ağı dolanma katsayısı (kuş uçuşu -> yürüme)
+WALK_M_PER_MIN = 80
+WALK_DETOUR_FACTOR = 1.3

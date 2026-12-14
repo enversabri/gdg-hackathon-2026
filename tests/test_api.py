@@ -382,3 +382,16 @@ def test_route_map(client):
     for s in m["stops"]:
         assert 39.6 < s["lat"] < 39.9 and 39.2 < s["lon"] < 39.7 and s["hatlar"]
     assert m["routes"]["14A"][0] == "D01" and len(m["routes"]["14B"]) == 11
+
+
+def test_map_shelter_and_arrival_times(client):
+    m = client.get("/api/map").json()
+    assert all(isinstance(s["kapali_durak"], bool) for s in m["stops"])
+    assert m["kapali_temsili"] is True and any(s["kapali_durak"] for s in m["stops"])
+    for hat, order in m["routes"].items():
+        for yon, seq in (("donus", order), ("gidis", order[::-1])):
+            t = [m["varis_dk"][hat][yon][sid] for sid in seq]
+            assert t[0] == 0 and t == sorted(t)                      # hattın başından sona artan
+            assert abs(t[-1] - m["tek_yon_dk"][hat]) < 0.2           # son durak = tek yön süresi
+    assert m["tek_yon_dk"]["14B"] == round(16.5 / 18 * 60, 1)
+    assert m["yuruyus_dk"]["D09"]["D10"] == m["yuruyus_dk"]["D10"]["D09"] > 0

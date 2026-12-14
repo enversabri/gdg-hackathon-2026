@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Erzincan Akıllı Ulaşım
 
 Erzincan'ın üniversite–merkez hatları **14-A** ve **14-B** için yolcu yoğunluğu tahmini ve sefer planlama sistemi.
@@ -443,3 +444,18 @@ Gerçek `models/` klasörüne ve `data/rota.db` dosyasına dokunmazlar.
 | Harita görünmüyor | Leaflet ve OpenStreetMap için internet bağlantısı gerekir. |
 | Testlerde `httpx` uyarısı | Starlette'in yeni sürümü `httpx2` önerir; uyarı zararsızdır, `pip install httpx2` ile giderilebilir. |
 | Veri ölçeği değişti, sapma uyarıları anlamsız | Generator'ı değiştirdikten sonra modeli yeniden eğitin ve `data/rota.db` dosyasını silin. |
+=======
+# ANTİ-MÜHENDİSLER
+
+**Hackathon'26 · Takım 14**
+GDG on Campus Erzincan Binali Yıldırım Üniversitesi · 14 Aralık 2026
+
+## Proje
+_Proje adı ve kısa açıklama buraya._
+
+## Takım
+- 
+
+## Çalıştırma
+_Kurulum ve çalıştırma adımları buraya._
+>>>>>>> 1e7d2ccad8c1f5dc5fa12dd6cc6ebb46ac5c3d86

@@ -14,7 +14,7 @@ body{font-family:Roboto,system-ui,sans-serif;color:#111827;background:#F6F7F9}
 .hero{background:#4B5563 url("https://ciglikmedyacom.teimg.com/crop/1280x720/ciglikmedya-com/uploads/2026/11/yeni-otobusler.jpg") center/cover}
 .f{width:100%;margin-top:.25rem;border:1px solid #E5E7EB;border-radius:.6rem;padding:.5rem .6rem;background:#fff;font-size:.875rem;color:#111827}
 .f:focus{outline:2px solid #FACC15;border-color:#FACC15}
-.card{background:#fff;border:1px solid #E5E7EB;border-radius:1.5rem;padding:clamp(1.25rem,4vw,2rem);box-shadow:0 12px 32px -16px rgba(17,24,39,.14)}
+.card{background:#fff;border:1px solid #E5E7EB;border-radius:1.5rem;padding:clamp(1rem,4vw,2rem);box-shadow:0 12px 32px -16px rgba(17,24,39,.14)}
 @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 @keyframes wide{from{transform:scaleX(0)}}
 @media (prefers-reduced-motion:no-preference){
@@ -41,15 +41,15 @@ dialog.info::backdrop{background:rgba(17,24,39,.55);backdrop-filter:blur(3px)}
   </div>
 </nav>
 
-<section class="hero relative flex flex-col text-white" style="min-height:56svh">
+<section class="hero relative flex flex-col text-white lg:min-h-[56svh]">
   <div class="absolute inset-0 bg-gray-900/55"></div>
-  <div class="relative flex-1 flex flex-col items-center justify-center text-center px-4 pt-20 pb-72 lg:pb-32">
-    <h1 class="text-4xl sm:text-5xl font-bold leading-tight">Binmeden önce<br>otobüsün ne kadar dolu olduğunu görün.</h1>
+  <div class="relative flex-1 flex flex-col items-center justify-center text-center px-4 pt-24 pb-24 lg:pt-20 lg:pb-32">
+    <h1 class="text-3xl sm:text-5xl font-bold leading-tight">Binmeden önce<br>otobüsün ne kadar dolu olduğunu görün.</h1>
     <div class="w-12 h-0.5 bg-yellow-400 mt-5"></div>
   </div>
 </section>
 
-<div class="relative z-10 -translate-y-1/2 max-w-6xl mx-auto px-4">
+<div class="relative z-10 -mt-16 lg:mt-0 lg:-translate-y-1/2 max-w-6xl mx-auto px-4">
   <form id="analiz" onsubmit="return false" class="bg-white border border-gray-200 border-t-2 border-t-yellow-400 rounded-2xl shadow-lg p-5">
     <div class="flex flex-col lg:flex-row gap-4 lg:items-stretch">
       <div class="flex-1 grid grid-cols-2 md:grid-cols-5 gap-3 text-xs text-gray-500">
@@ -73,16 +73,17 @@ dialog.info::backdrop{background:rgba(17,24,39,.55);backdrop-filter:blur(3px)}
   </form>
 </div>
 
-<main class="max-w-5xl mx-auto px-4 pb-20 space-y-8 -mt-4">
+<main class="max-w-5xl mx-auto px-4 pb-20 space-y-8 mt-6 lg:-mt-4">
   <section id="live" class="card scroll-mt-20">
     <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4"><h2 class="text-2xl font-bold">Sefer doluluğu</h2><span id="info" class="text-sm text-gray-500"></span></div>
-    <div id="tip" role="status" class="rounded-xl border-l-4 border-yellow-400 bg-yellow-50 px-4 py-3 text-sm mb-5"></div>
+    <div id="tip" role="status" class="rounded-xl border-l-4 border-yellow-400 bg-yellow-50 px-4 py-3 text-sm mb-4"></div>
+    <button id="thermalBtn" type="button" hidden class="mb-5 inline-flex items-center gap-2 rounded-xl border-2 border-sky-300 bg-sky-50 px-3 py-2 text-sm font-medium text-sky-900 hover:border-sky-500">❄️ Soğuk hava önerisi <span id="thermalBtnCd" class="tabular-nums text-sky-700"></span></button>
     <div id="trips" class="space-y-5"></div>
 
     <h3 class="font-medium mt-8 mb-1">Güzergâh boyunca doluluk</h3>
     <p class="text-xs text-gray-500 mb-4">Mevcut tarifedeki en kalabalık seferin, seçtiğiniz duraktan sonraki duraklarda tahmini doluluğu.</p>
     <ol id="line" class="flex overflow-x-auto pb-2"></ol>
-    <div class="relative mt-4"><div id="map" class="h-80 rounded-2xl border border-gray-100 z-0" style="height:20rem"></div><p id="mapnote" class="text-xs text-gray-500 mt-2"></p></div>
+    <div class="relative mt-4"><div id="map" class="rounded-2xl border border-gray-100 z-0" style="height:clamp(16rem,55vw,20rem)"></div><p id="mapnote" class="text-xs text-gray-500 mt-2"></p></div>
 
     <div class="grid md:grid-cols-5 gap-4 mt-8">
       <div class="md:col-span-3 rounded-2xl border border-gray-100 bg-gray-50 p-5"><div class="flex flex-wrap justify-between gap-2"><h3 class="font-medium">Bu durakta gün boyu</h3><span id="dayinfo" class="text-xs text-gray-500"></span></div><div id="dayc" class="flex items-end gap-1 h-32 mt-4"></div><div id="dayl" class="flex gap-1 text-[10px] text-gray-500 mt-1"></div><p id="daytip" class="text-sm mt-3"></p></div>
@@ -110,6 +111,15 @@ dialog.info::backdrop{background:rgba(17,24,39,.55);backdrop-filter:blur(3px)}
   </div>
 </footer>
 
+<dialog id="thermalDlg" class="info" aria-labelledby="thermalTitle">
+  <div id="thermalWrap" class="border-t-4 border-sky-300 rounded-t-3xl">
+    <div class="flex items-start justify-between gap-4 px-5 sm:px-7 pt-5">
+      <h3 id="thermalTitle" class="text-xl font-bold"></h3>
+      <button type="button" id="thermalX" class="shrink-0 grid place-items-center w-10 h-10 rounded-xl border border-gray-200 hover:border-orange-500 text-lg leading-none" aria-label="Kapat">✕</button>
+    </div>
+    <div id="thermal" class="px-5 sm:px-7 pb-6 pt-2 text-sm" aria-live="polite"></div>
+  </div>
+</dialog>
 <dialog id="dlg" class="info" aria-labelledby="dt">
   <div class="flex items-start justify-between gap-4 px-6 sm:px-8 pt-6 border-t-2 border-yellow-400 rounded-t-3xl">
     <div><h3 id="dt" class="text-2xl font-bold"></h3><div class="w-10 h-0.5 bg-yellow-400 mt-3"></div></div>
@@ -141,6 +151,7 @@ function makeMap(id){
   const UNI={normal:'eğitim dönemi',sinav:'sınav haftası',tatil:'akademik tatil'};
   const GUN=['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'];
   let routes=null, vehicles=null, seq=0, ovKey='', forecast=[], ctxBase='', mapData=null, map=null, mapLayer=null;
+  let lastOcc=null, stopIdx=-1, tripPick=null;   // termal konfor kartı durumu
 
   // Durak listesi seçilen yönün güzergâh sırasıyla; son durak (biniş yok) seçilirse ilk biniş durağına geçilir
   function fillStops(){
@@ -193,10 +204,107 @@ function makeMap(id){
     return new Promise(res=>navigator.geolocation.getCurrentPosition(p=>res(applyContext(p)),()=>res(applyContext(null)),{timeout:8000,maximumAge:600000}));
   }
 
+  // ---------- Termal konfor kartı (hava 5°C altındayken) ----------
+  // Otobüsün durağa varışı = hattın başından kalkış + durağa kadar yol süresi (hat uzunluğu / ortalama hız,
+  // durak arası mesafeye göre). Durak konumları temsili olduğundan süreler yaklaşıktır.
+  const COLD_C=5, BUFFER_MIN=2, LONG_WAIT_MIN=10;
+  const hhmm=d=>d.toLocaleTimeString('tr',{hour:'2-digit',minute:'2-digit'});
+  // Saatin okunuşuna göre bulunma eki: 19:23'te, 08:00'de, 19:30'da
+  function locSuffix(n){const d=n%10,t=Math.floor(n/10)%10;
+    if(d)return {1:'de',2:'de',3:'te',4:'te',5:'te',6:'da',7:'de',8:'de',9:'da'}[d];
+    return {0:'da',1:'da',2:'de',3:'da',4:'ta',5:'de'}[t]}
+  const at=d=>`${hhmm(d)}'${d.getMinutes()?locSuffix(d.getMinutes()):locSuffix(d.getHours()||0)}`;
+  const walkMin=()=>{const v=+(localStorage.getItem('rota-yurume')??5);return Number.isFinite(v)?Math.min(60,Math.max(0,v)):5};
+  function selectedDate(){
+    const now=new Date(), g=+F.haftanin_gunu.value, today=(now.getDay()+6)%7, d=new Date(now);
+    d.setDate(now.getDate()+((g-today+7)%7)); d.setHours(+F.saat.value,0,0,0); return d;
+  }
+  function tripArrival(t){
+    if(!mapData||!lastOcc)return null;
+    const off=mapData.varis_dk?.[lastOcc.hat_id]?.[lastOcc.yon]?.[F.durak_id.value];
+    if(off==null)return null;
+    return new Date(selectedDate().getTime()+(t.departure_minute+off)*60000);
+  }
+  const isToday=()=>selectedDate().toDateString()===new Date().toDateString();
+  function currentTripIdx(){
+    if(!lastOcc)return null;
+    const trips=lastOcc.baseline.trips;
+    if(tripPick!=null&&tripPick<trips.length)return tripPick;
+    if(isToday()){const lim=Date.now()+(walkMin()+BUFFER_MIN)*60000;const k=trips.findIndex(t=>{const a=tripArrival(t);return a&&a.getTime()>=lim});if(k>=0)return k}
+    return 0;
+  }
+  function fmtCountdown(ms){const s=Math.max(0,Math.round(ms/1000)),m=Math.floor(s/60);return m>=60?`${Math.floor(m/60)} sa ${m%60} dk`:`${String(m).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`}
+  function renderThermal(){
+    const box=el('thermal'), temp=+F.sicaklik_c.value;
+    if(!(temp<COLD_C)||!lastOcc||stopIdx<0||!mapData){hideThermal();return}
+    const k=currentTripIdx(), t=lastOcc.baseline.trips[k], arr=tripArrival(t);
+    if(!arr){hideThermal();return}
+    const sid=F.durak_id.value, info=mapData.stops.find(s=>s.durak_id===sid), ad=esc(info?.ad||sid);
+    const closed=!!info?.kapali_durak, W=walkMin(), leave=new Date(arr.getTime()-(W+BUFFER_MIN)*60000), atStop=new Date(leave.getTime()+W*60000);
+    const live=isToday()&&arr.getTime()>Date.now()&&arr.getTime()-Date.now()<3*3600000;
+    const late=isToday()&&leave.getTime()<Date.now();
+    let head=`❄️ Hava ${temp.toLocaleString('tr')}°C`, body, timer='';
+    if(live&&!late)timer=`<div class="mt-3 inline-flex items-baseline gap-2 rounded-xl bg-white/80 px-3 py-1.5"><span class="text-xs text-gray-600">Evden çıkmanıza kalan süre</span><b id="cd" class="text-xl tabular-nums">${fmtCountdown(leave-Date.now())}</b></div>`;
+    if(late){
+      const next=lastOcc.baseline.trips.slice(k+1).map(tripArrival).find(a=>a&&a.getTime()-(W+BUFFER_MIN)*60000>=Date.now());
+      body=`${t.departure_time} seferine yetişmek için geç kalındı.`+(next?` Sonraki sefer durağa ~${at(next)} gelir.`:' Bu saatte yetişilebilecek başka sefer yok; bir sonraki saati seçin.');
+    }else if(closed){
+      head=`🛡️ ${ad} kapalı kabinli duraktır`;
+      body=`Otobüs durağa ~${at(arr)} gelir. `+(live?`Şimdi çıkıp kapalı alanda güvenle bekleyebilirsiniz; en geç ${at(leave)} yola çıkın.`
+               :`Kapalı alanda bekleyebileceğiniz için erken çıkmanız sorun olmaz; en geç ${at(leave)} yola çıkın.`);
+    }else{
+      body=`${ad} açık duraktır. Soğukta beklememek için evden ${at(leave)} çıkın (durağa varış ~${hhmm(atStop)}, otobüs ~${hhmm(arr)}).`;
+      // Şimdi çıkılırsa açık durakta uzun bekleme: aynı otobüsün geçtiği, zamanında ulaşılabilen kapalı durak öner
+      if(live){
+        const waitNow=(arr-Date.now())/60000-W;
+        if(waitNow>LONG_WAIT_MIN){
+          const order=lastOcc.yon==='donus'?mapData.routes[lastOcc.hat_id]:[...mapData.routes[lastOcc.hat_id]].reverse();
+          const reachAt=Date.now()+W*60000;
+          const alt=order.slice(0,-1).filter(id=>id!==sid&&mapData.stops.find(s=>s.durak_id===id)?.kapali_durak).map(id=>{
+            const wk=mapData.yuruyus_dk[sid][id], off=mapData.varis_dk[lastOcc.hat_id][lastOcc.yon][id];
+            const busAt=new Date(selectedDate().getTime()+(t.departure_minute+off)*60000);
+            return {id,wk,busAt,ok:reachAt+(wk+1)*60000<=busAt.getTime()&&wk<waitNow};
+          }).filter(a=>a.ok).sort((a,b)=>a.wk-b.wk)[0];
+          body+=`<span class="block mt-2 text-amber-800">⚠️ Şimdi çıkarsanız açık durakta yaklaşık ${Math.round(waitNow)} dk beklersiniz.`
+            +(alt?` Dilerseniz ${Math.round(alt.wk)} dk yürüme mesafesindeki kapalı durak <b>${esc(mapData.stops.find(s=>s.durak_id===alt.id).ad)}</b>'a geçip bekleyebilirsiniz; aynı otobüs oraya ~${at(alt.busAt)} gelir.`:'')+`</span>`;
+        }
+      }
+    }
+    el('thermalTitle').textContent=head.replace(/<[^>]+>/g,'').replace(/&amp;/g,'&');
+    el('thermalWrap').className='border-t-4 rounded-t-3xl '+(closed&&!late?'border-lime-400':'border-sky-300');
+    box.innerHTML=`<div class="flex flex-col gap-3"><div class="min-w-0"><p class="text-base leading-relaxed">${body}</p>
+      ${timer}</div>
+      <label class="text-sm text-gray-700">Durağa yürüme süreniz <input id="walk" type="number" inputmode="numeric" min="0" max="60" value="${W}" class="w-16 mx-1 rounded-md border border-gray-300 px-2 py-1.5 text-base text-gray-900"> dk</label></div>
+      <p class="text-xs text-gray-500 mt-3">${t.departure_time} seferi için hesaplandı · varış süreleri yaklaşıktır${mapData.kapali_temsili?'; kapalı durak bilgisi temsilidir':''}.</p>`;
+    // Modal: aynı durak/saat için kullanıcı kapattıysa tekrar açılmaz; seçim değişince yeniden açılır
+    el('thermalBtn').hidden=false;
+    const key=[F.hat_id.value,F.yon.value,F.durak_id.value,F.haftanin_gunu.value,F.saat.value].join('|');
+    const dlg=el('thermalDlg');
+    if(key!==thermalDismissed&&!dlg.open){try{dlg.showModal()}catch(_){}}
+    thermalKey=key;
+  }
+  function hideThermal(){el('thermalBtn').hidden=true;const d=el('thermalDlg');if(d.open)d.close()}
+  let thermalKey='', thermalDismissed='';
+  el('thermalDlg').addEventListener('close',()=>{thermalDismissed=thermalKey});
+  el('thermalX').onclick=()=>el('thermalDlg').close();
+  el('thermalDlg').addEventListener('click',e=>{if(e.target===el('thermalDlg'))el('thermalDlg').close()});
+  el('thermalBtn').onclick=()=>{renderThermal();const d=el('thermalDlg');if(!d.open)d.showModal()};
+  // Canlı geri sayım: yalnızca sayaç güncellenir (yürüme alanındaki odak korunur)
+  setInterval(()=>{const cd=document.getElementById('cd');if(!cd||!lastOcc){el('thermalBtnCd').textContent='';return}
+    const t=lastOcc.baseline.trips[currentTripIdx()], arr=tripArrival(t); if(!arr)return;
+    const ms=arr.getTime()-(walkMin()+BUFFER_MIN)*60000-Date.now();
+    if(ms<=0)renderThermal(); else{cd.textContent=fmtCountdown(ms);el('thermalBtnCd').textContent=fmtCountdown(ms)}},1000);
+  document.addEventListener('input',e=>{if(e.target.id==='walk'){try{localStorage.setItem('rota-yurume',String(Math.min(60,Math.max(0,+e.target.value||0))))}catch(_){}
+    const pos=e.target.selectionStart; renderThermal(); const w=document.getElementById('walk'); if(w){w.focus();try{w.setSelectionRange(pos,pos)}catch(_){}}}});
+  function pickTrip(e){const c=e.target.closest('#trips [data-t]');if(!c)return;tripPick=+c.dataset.t;
+    if(lastOcc&&stopIdx>=0)live(lastOcc)}
+  document.addEventListener('click',pickTrip);
+  document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.closest?.('#trips [data-t]')){e.preventDefault();pickTrip(e)}});
+
   // ---------- Sefer doluluğu ----------
-  function tripCard({time,occ,st,load,wait}){
-    const [n,c]=level(st);
-    return `<div class="rounded-2xl border p-4"><div class="text-2xl font-bold">${time}</div><div class="text-xs font-medium mt-2" style="color:${c}">${n}</div><div class="flex items-center gap-2 mt-2"><div class="flex-1 h-2 rounded-full bg-gray-200"><div class="h-2 rounded-full" style="width:${Math.min(occ,100)}%;background:${c}"></div></div><span class="text-sm">%${occ}</span></div><div class="text-xs text-gray-500 mt-1">yaklaşık ${Math.round(load)} yolcu · ort. bekleme ${wait.toFixed(0)} dk</div></div>`;
+  function tripCard({time,occ,st,load,wait,arr,idx}){
+    const [n,c]=level(st), on=idx===currentTripIdx();
+    return `<div data-t="${idx}" role="button" tabindex="0" class="rounded-2xl border p-3 sm:p-4 cursor-pointer ${on?'border-sky-400 ring-2 ring-sky-200':'hover:border-orange-400'}"><div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between sm:gap-2"><span class="text-2xl font-bold">${time}</span>${arr?`<span class="text-xs text-gray-500 whitespace-nowrap">durağa ~${hhmm(arr)}</span>`:''}</div><div class="text-xs font-medium mt-2" style="color:${c}">${n}</div><div class="flex items-center gap-2 mt-2"><div class="flex-1 h-2 rounded-full bg-gray-200"><div class="h-2 rounded-full" style="width:${Math.min(occ,100)}%;background:${c}"></div></div><span class="text-sm">%${occ}</span></div><div class="text-xs text-gray-500 mt-1">yaklaşık ${Math.round(load)} yolcu · ort. bekleme ${wait.toFixed(0)} dk</div></div>`;
   }
   function group(title,sub,trips){
     return `<div><div class="flex flex-wrap items-baseline gap-2 mb-2"><h3 class="font-medium">${title}</h3><span class="text-xs text-gray-500">${sub}</span></div><div class="grid grid-cols-2 md:grid-cols-4 gap-3">${trips.map(tripCard).join('')}</div></div>`;
@@ -232,13 +340,15 @@ function makeMap(id){
     const bt=B.trips.reduce((x,y)=>y.peak_load>x.peak_load?y:x);
     const line=r.stops.map((s,k)=>({name:s.durak_adi,occ:bt.stop_occupancy_pct[k],st:bt.stop_status[k]}));
     el('info').textContent=`${r.hat_id.replace('14','14-')} · ${stopName()} · ${hh(r.saat)}–${String(r.saat).padStart(2,'0')}:59`;
-    if(i<0){el('tip').textContent='Bu yönde son durak seçildi; buradan biniş yapılmaz.';el('trips').innerHTML='';drawLine(line);drawMap(r,-1,bt);return false}
-    const cur=B.trips.map(t=>({time:t.departure_time,occ:t.stop_occupancy_pct[i],st:t.stop_status[i],load:t.stop_loads[i],wait:t.avg_wait_min}));
+    if(i<0){lastOcc=r;stopIdx=-1;renderThermal();el('tip').textContent='Bu yönde son durak seçildi; buradan biniş yapılmaz.';el('trips').innerHTML='';drawLine(line);drawMap(r,-1,bt);return false}
+    lastOcc=r; stopIdx=i;
+    const cur=B.trips.map((t,idx)=>({idx,time:t.departure_time,occ:t.stop_occupancy_pct[i],st:t.stop_status[i],load:t.stop_loads[i],wait:t.avg_wait_min,arr:tripArrival(t)}));
     const worst=cur.reduce((x,y)=>y.load>x.load?y:x), best=cur.reduce((x,y)=>y.load<x.load?y:x);
     el('tip').innerHTML=worst.st==='RAHAT'
       ?`Bu saatte seçtiğiniz duraktan geçen seferlerde <b>oturacak yer bulmanız bekleniyor</b>.`
       :`<b>${worst.time} seferi bu duraktan yaklaşık ${Math.round(worst.load)} yolcuyla geçiyor (${level(worst.st)[0].toLocaleLowerCase('tr')}).</b> Daha rahat bir yolculuk için ${best.time} seferini tercih edebilirsiniz (yaklaşık ${Math.round(best.load)} yolcu).`;
-    el('trips').innerHTML=group('Seferler',`${B.num_trips} sefer`,cur);
+    el('trips').innerHTML=group('Seferler',`${B.num_trips} sefer · bir sefere tıklayarak seçebilirsiniz`,cur);
+    renderThermal();
     drawLine(line.slice(i));
     drawMap(r,i,bt);
     return true;
@@ -264,6 +374,8 @@ function makeMap(id){
   }
   async function run(){
     const mine=++seq, sc=scenario(), saat=+F.saat.value, durak=F.durak_id.value;
+    tripPick=null;
+    if(!mapData){try{mapData=await req('/api/map')}catch(_){}}
     el('info').textContent='Hesaplanıyor…';
     try{
       const occ=await req('/api/schedule/occupancy',{...sc,saat});
@@ -298,6 +410,7 @@ function makeMap(id){
   F.hat_id.addEventListener('change',fillStops);
   F.yon.addEventListener('change',fillStops);
   F.saat.addEventListener('change',applyWx);
+  F.sicaklik_c.addEventListener('input',renderThermal);
   for(const f of [F.sicaklik_c,F.yagis_orani])f.addEventListener('change',()=>{if(!el('ctx').textContent.includes('elle ayarlandı'))el('ctx').textContent+=' · sıcaklık/yağış elle ayarlandı'});
   F.haftanin_gunu.addEventListener('change',applyWx);
   F.addEventListener('change',()=>{remember();run()});

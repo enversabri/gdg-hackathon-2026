@@ -38,13 +38,22 @@ from hackathon.ai.constants import (
 from hackathon.ai.explainer import DemandExplainer
 from hackathon.ai.predict import Predictor
 from hackathon.ai.train import incremental_learn, train_model
-from hackathon.core.constants import BUS_SPECS, DIESEL_PRICE_TL, ROUTE_CONFIGS, STOP_COORDS_APPROX
+from hackathon.core.constants import (
+    AVG_SPEED_KMH,
+    BUS_SPECS,
+    DIESEL_PRICE_TL,
+    ROUTE_CONFIGS,
+    SHELTERED_STOPS_APPROX,
+    STOP_COORDS_APPROX,
+    WALK_DETOUR_FACTOR,
+    WALK_M_PER_MIN,
+)
 from hackathon.core.occupancy import build_occupancy
 from hackathon.core.optimizer import FleetOptimizer
 from hackathon.core.scheduler import DynamicHeadwayScheduler
 
 from .config import settings
-from .context import build_context, load_stops
+from .context import build_context, haversine_m, load_stops
 from .db import Database, DuplicatePlate
 from .schemas import (
     BatchPredictRequest,
@@ -342,20 +351,43 @@ def list_stops() -> list[dict[str, Any]]:
     return out
 
 
-@system.get("/map", summary="Harita için durak konumları ve hat güzergâhları")
+def _read_shelter_column() -> dict[str, bool]:
+    """duraklar CSV'sinde kapali_durak sütunu varsa {durak_id: bool} döndürür."""
+    from hackathon.ai.constants import STOPS_CSV_PATH
+
+    if not STOPS_CSV_PATH.exists():
+        return {}
+    df = pd.read_csv(STOPS_CSV_PATH)
+    cols = {c.lower(): c for c in df.columns}
+    if "kapali_durak" not in cols:
+        return {}
+    truthy = {"1", "true", "evet", "e", "yes", "kapali", "kapalı"}
+    return {
+        str(r[cols["durak_id"]]): str(r[cols["kapali_durak"]]).strip().lower() in truthy
+        for _, r in df.iterrows()
+    }
+
+
+@system.get("/map", summary="Harita için durak konumları, kapalı durak bilgisi ve varış süreleri")
 def route_map() -> dict[str, Any]:
     """
-    Durak koordinatları durak CSV'sinde (enlem/boylam) varsa oradan, yoksa
-    temsili yaklaşık konumlardan gelir; "temsili" alanı bunu belirtir.
+    - Koordinatlar durak CSV'sinde (enlem/boylam) varsa oradan, yoksa temsili konumlardan.
+    - kapali_durak CSV'de varsa oradan, yoksa temsili listeden.
+    - varis_dk: otobüsün hattın başından kalkışından sonra her durağa kaç dakikada
+      geldiği (hat uzunluğu / ortalama hız, durak arası mesafeye göre paylaştırılır).
+    - yuruyus_dk: duraklar arası yaklaşık yürüme süresi (aynı hattaki duraklar için).
     """
     csv_stops = {s["durak_id"]: s for s in load_stops()}
+    shelter_csv = _read_shelter_column()
     stops, approx = [], False
+    pos: dict[str, tuple[float, float]] = {}
     for sid in sorted({s for cfg in ROUTE_CONFIGS.values() for s in cfg["stops_from_campus"]}):
         info = csv_stops.get(sid, {})
         lat, lon = info.get("lat"), info.get("lon")
         if lat is None or lon is None:
             lat, lon = STOP_COORDS_APPROX[sid]
             approx = True
+        pos[sid] = (lat, lon)
         stops.append(
             {
                 "durak_id": sid,
@@ -363,12 +395,37 @@ def route_map() -> dict[str, Any]:
                 "lat": lat,
                 "lon": lon,
                 "hatlar": [h for h, cfg in ROUTE_CONFIGS.items() if sid in cfg["stops_from_campus"]],
+                "kapali_durak": shelter_csv.get(sid, sid in SHELTERED_STOPS_APPROX),
             }
         )
+
+    arrival: dict[str, dict[str, dict[str, float]]] = {}
+    one_way: dict[str, float] = {}
+    for hat, cfg in ROUTE_CONFIGS.items():
+        one_way[hat] = round(cfg["route_length_km"] / AVG_SPEED_KMH * 60, 1)
+        arrival[hat] = {}
+        for yon, order in (("donus", cfg["stops_from_campus"]), ("gidis", cfg["stops_from_campus"][::-1])):
+            seg = [haversine_m(*pos[a], *pos[b]) for a, b in zip(order, order[1:])]
+            total = sum(seg) or 1.0
+            cum, out = 0.0, {order[0]: 0.0}
+            for sid, d in zip(order[1:], seg):
+                cum += d
+                out[sid] = round(cum / total * one_way[hat], 1)
+            arrival[hat][yon] = out
+
+    ids = list(pos)
+    walk = {
+        a: {b: round(haversine_m(*pos[a], *pos[b]) * WALK_DETOUR_FACTOR / WALK_M_PER_MIN, 1) for b in ids if b != a}
+        for a in ids
+    }
     return {
         "temsili": approx,
+        "kapali_temsili": not shelter_csv,
         "stops": stops,
         "routes": {h: cfg["stops_from_campus"] for h, cfg in ROUTE_CONFIGS.items()},
+        "tek_yon_dk": one_way,
+        "varis_dk": arrival,
+        "yuruyus_dk": walk,
     }
 
 
