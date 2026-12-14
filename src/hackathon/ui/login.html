@@ -74,7 +74,6 @@ body{font-family:Roboto,system-ui,sans-serif;color:#111827;background:#F6F7F9}
 </main>
 
 <script>
-const API=location.protocol==='file:'?'http://localhost:8000':'';
 const F=document.getElementById('lf'), err=document.getElementById('err'), pw=document.getElementById('pw');
 document.getElementById('eye').onclick=e=>{const s=pw.type==='password';pw.type=s?'text':'password';e.target.textContent=s?'Gizle':'Göster';e.target.setAttribute('aria-pressed',s)};
 F.onsubmit=e=>{
@@ -87,21 +86,34 @@ F.onsubmit=e=>{
     F.classList.remove('shake');void F.offsetWidth;F.classList.add('shake');return;
   }
   err.classList.add('hidden');
-  const btn=F.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Giriş yapılıyor…';
-  const fail=m=>{err.textContent=m;err.classList.remove('hidden');btn.disabled=false;btn.textContent='Giriş yap';
-    F.classList.remove('shake');void F.offsetWidth;F.classList.add('shake')};
-  fetch(API+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({username:F.u.value.trim(),password:F.p.value})})
-  .then(async r=>{
-    const d=await r.json().catch(()=>({}));
-    if(!r.ok) return fail(d.detail||'Giriş yapılamadı.');
-    const store=F.r.checked?localStorage:sessionStorage;
-    try{localStorage.removeItem('rota-token');sessionStorage.removeItem('rota-token');store.setItem('rota-token',d.token)}
-    catch(_){return fail('Tarayıcı oturum bilgisini kaydetmeye izin vermiyor.')}
-    location.href='admin.html';
-  })
-  .catch(()=>fail('Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.'));
+  login(F.u.value.trim(), F.p.value, F.r.checked);
 };
+const API=location.protocol==='file:'?'http://localhost:8000':'';
+const btn=F.querySelector('button[type=submit]');
+function fail(msg){
+  err.textContent=msg;err.classList.remove('hidden');
+  F.classList.remove('shake');void F.offsetWidth;F.classList.add('shake');
+}
+async function login(username,password,remember){
+  btn.disabled=true;btn.textContent='Giriş yapılıyor…';
+  try{
+    const r=await fetch(API+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password}),signal:AbortSignal.timeout(8000)});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok){
+      F.p.value='';F.p.setAttribute('aria-invalid',true);F.p.focus();
+      return fail(r.status===401?'Kullanıcı adı veya şifre hatalı.':(data.detail||'Giriş yapılamadı ('+r.status+').'));
+    }
+    try{
+      sessionStorage.removeItem('rota-token');localStorage.removeItem('rota-token');
+      (remember?localStorage:sessionStorage).setItem('rota-token',data.access_token);
+    }catch(_){}
+    location.href='admin.html';
+  }catch(e){
+    fail('Sunucuya ulaşılamadı. API çalışıyor mu? (uvicorn hackathon.api.app:app)');
+  }finally{
+    btn.disabled=false;btn.textContent='Giriş yap';
+  }
+}
 </script>
 </body>
 </html>

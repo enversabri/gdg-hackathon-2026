@@ -1,440 +1,738 @@
-from dataclasses import asdict
-import datetime as dt
-import json
-from pathlib import Path
-import shutil
-from typing import Any, Literal
+"""
+Erzincan 14-A / 14-B Akıllı Ulaşım — FastAPI Servis Katmanı.
 
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+Katmanlar:
+    src.hackathon.ai    -> XGBoost talep tahmini, TreeSHAP, sürekli öğrenme, DriftGuard
+    src.hackathon.core  -> Filo/sefer optimizasyonu, dinamik kalkış çizelgesi
+    src.hackathon.api   -> (bu dosya) HTTP uçları
+
+Çalıştırma (proje kök dizininden; `models/` ve `data/` göreli yolları için önemli):
+    uvicorn hackathon.api.app:app --reload
+    # Swagger: http://127.0.0.1:8000/docs
+"""
+from __future__ import annotations
+
+import json
+import re
+import secrets
+import threading
+import time
+from contextlib import asynccontextmanager
+from typing import Any
+
+import numpy as np
 import pandas as pd
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from hackathon.ai.constants import (
     DEFAULT_CSV_PATH,
-    DRIFT_MAE_THRESHOLD,
     LEARNING_LOG_PATH,
-    META_PATH,
-    MODEL_PATH,
     REPLAY_BUFFER_PATH,
-    STOPS_CSV_PATH,
     VERSIONS_DIR,
 )
-from hackathon.ai.drift import DriftGuard
 from hackathon.ai.explainer import DemandExplainer
 from hackathon.ai.predict import Predictor
-from hackathon.ai.train import _update_replay_buffer, train_model
+from hackathon.ai.train import incremental_learn, train_model
 from hackathon.core.constants import BUS_SPECS, DIESEL_PRICE_TL, ROUTE_CONFIGS
+from hackathon.core.occupancy import build_occupancy
 from hackathon.core.optimizer import FleetOptimizer
 from hackathon.core.scheduler import DynamicHeadwayScheduler
 
-UI_DIR = Path(__file__).resolve().parents[1] / "ui"
+from .config import settings
+from .schemas import (
+    BatchPredictRequest,
+    BatchPredictResponse,
+    DayPredictRequest,
+    DayPredictResponse,
+    DemandRecord,
+    ExplainRequest,
+    GlobalImportanceRequest,
+    GuardedObserveRequest,
+    IncrementalLearnRequest,
+    LoginRequest,
+    LoginResponse,
+    MessageResponse,
+    OccupancyRequest,
+    ObserveRequest,
+    OptimizeDayRequest,
+    OptimizeHourRequest,
+    PredictResponse,
+    ScheduleFromScenarioRequest,
+    ScheduleFromScenarioResponse,
+    ScheduleHourRequest,
+)
 
 
 # ==============================================================================
-# PYDANTIC İSTEK ŞEMALARI
+# SERVİS DURUMU (Tekil model örneği + eşzamanlılık kilidi)
 # ==============================================================================
-class ScenarioRequest(BaseModel):
-    hat_id: Literal["14A", "14B"] = "14A"
-    yon: Literal["gidis", "donus"] = "gidis"
-    saat: int = Field(default=8, ge=0, le=23)
-    haftanin_gunu: int = Field(default=0, ge=0, le=6)
-    ay: int = Field(default=12, ge=1, le=12)
-    universite_durumu: Literal["normal", "sinav", "tatil"] = "normal"
-    resmi_tatil: int = Field(default=0, ge=0, le=1)
-    sicaklik_c: float = Field(default=-6.0, ge=-35.0, le=45.0)
-    yagis_orani: float = Field(default=0.6, ge=0.0, le=1.0)
-    include_shap: bool = True
+class ServiceState:
+    """
+    Predictor / FleetOptimizer / DemandExplainer nesnelerini tek bir model
+    örneği üzerinde paylaştırır. Sürekli öğrenme modeli diskte ve bellekte
+    yerinde değiştirdiği için tüm model erişimleri tek bir RLock ile sıralanır.
+    """
+
+    def __init__(self) -> None:
+        self.lock = threading.RLock()
+        self.predictor: Predictor | None = None
+        self.optimizer: FleetOptimizer | None = None
+        self.explainer: DemandExplainer | None = None
+        self.scheduler = DynamicHeadwayScheduler()
+        self.load_error: str | None = None
+
+    def load(self) -> None:
+        with self.lock:
+            try:
+                predictor = Predictor()
+            except FileNotFoundError as exc:
+                self.predictor = self.optimizer = self.explainer = None
+                self.load_error = str(exc)
+                return
+            self.predictor = predictor
+            self.optimizer = FleetOptimizer(predictor)
+            self.explainer = DemandExplainer(predictor)
+            self.load_error = None
+
+    @property
+    def ready(self) -> bool:
+        return self.predictor is not None
 
 
-class DailySimulationRequest(BaseModel):
-    hat_id: Literal["14A", "14B"] = "14B"
-    yon: Literal["gidis", "donus"] = "gidis"
-    haftanin_gunu: int = Field(default=2, ge=0, le=6)
-    ay: int = Field(default=11, ge=1, le=12)
-    universite_durumu: Literal["normal", "sinav", "tatil"] = "normal"
-    resmi_tatil: int = Field(default=0, ge=0, le=1)
-    sicaklik_c: float = Field(default=6.0, ge=-35.0, le=45.0)
-    yagis_orani: float = Field(default=0.1, ge=0.0, le=1.0)
-    start_hour: int = Field(default=7, ge=0, le=22)
-    end_hour: int = Field(default=22, ge=1, le=23)
+state = ServiceState()
 
 
-class PassengerViewRequest(BaseModel):
-    hat_id: Literal["14A", "14B"] = "14A"
-    yon: Literal["gidis", "donus"] = "gidis"
-    durak_id: str = "D08"
-    saat: int = Field(default=8, ge=0, le=23)
-    haftanin_gunu: int = Field(default=0, ge=0, le=6)
-    ay: int = Field(default=12, ge=1, le=12)
-    universite_durumu: Literal["normal", "sinav", "tatil"] = "normal"
-    resmi_tatil: int = Field(default=0, ge=0, le=1)
-    sicaklik_c: float = Field(default=-6.0, ge=-35.0, le=45.0)
-    yagis_orani: float = Field(default=0.6, ge=0.0, le=1.0)
-
-
-class DriftDemoRequest(BaseModel):
-    scenario: Literal["transient_anomaly", "concept_drift"] = "transient_anomaly"
-    hat_id: Literal["14A", "14B"] = "14A"
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    state.load()
+    yield
 
 
 # ==============================================================================
-# YARDIMCI DEMO VERİ ÜRETİCİLERİ
+# YARDIMCILAR & BAĞIMLILIKLAR
 # ==============================================================================
-def _build_drift_demo_batch(
-    predictor: Predictor,
-    scenario: Literal["transient_anomaly", "concept_drift"],
-    hat_id: str,
-) -> pd.DataFrame:
-    """Canlı jüri sunumu için gerçekçi gözlem verisi üretir."""
-    stops = ROUTE_CONFIGS[hat_id]["stops_from_campus"][::-1][:6]
-    base_rows: list[dict[str, Any]] = []
-
-    if scenario == "transient_anomaly":
-        for hour in (19, 20, 21):
-            for d_id in stops:
-                base_rows.append(
-                    {
-                        "tarih": "2026-12-15",
-                        "durak_id": d_id,
-                        "hat_id": hat_id,
-                        "yon": "donus",
-                        "universite_durumu": "normal",
-                        "saat": hour,
-                        "haftanin_gunu": 1,
-                        "ay": 12,
-                        "resmi_tatil": 0,
-                        "sicaklik_c": 1.0,
-                        "yagis_orani": 0.1,
-                    }
-                )
-        preds = predictor.predict_batch(base_rows)
-        for row, pred in zip(base_rows, preds):
-            row["yolcu_sayisi"] = int(pred + 24)
-        return pd.DataFrame(base_rows)
-
-    # 3 günlük kalıcı değişim: Yeni KYK yurdu açıldı (+14 yolcu kalıcı artış + 2 sensör hatası)
-    for day_idx, date_str in enumerate(("2026-12-16", "2026-12-17", "2026-12-18")):
-        for hour in (7, 8, 9, 17):
-            for d_id in stops[:5]:
-                base_rows.append(
-                    {
-                        "tarih": date_str,
-                        "durak_id": d_id,
-                        "hat_id": hat_id,
-                        "yon": "gidis" if hour < 12 else "donus",
-                        "universite_durumu": "normal",
-                        "saat": hour,
-                        "haftanin_gunu": (2 + day_idx) % 7,
-                        "ay": 12,
-                        "resmi_tatil": 0,
-                        "sicaklik_c": -3.0,
-                        "yagis_orani": 0.2,
-                    }
-                )
-    preds = predictor.predict_batch(base_rows)
-    for idx, (row, pred) in enumerate(zip(base_rows, preds)):
-        row["yolcu_sayisi"] = int(pred + 14)
-        # MAD uç değer filtresini göstermek için 2 adet bozuk validatör okuması ekle
-        if idx in (3, 27):
-            row["yolcu_sayisi"] = 185
-
-    return pd.DataFrame(base_rows)
+def to_native(obj: Any) -> Any:
+    """numpy / pandas tiplerini JSON'a uygun yerel Python tiplerine çevirir."""
+    if isinstance(obj, dict):
+        return {str(k): to_native(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [to_native(v) for v in obj]
+    if isinstance(obj, np.generic):
+        return obj.item()
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    if isinstance(obj, float) and (np.isnan(obj) or np.isinf(obj)):
+        return None
+    return obj
 
 
-# ==============================================================================
-# FASTAPI UYGULAMASI
-# ==============================================================================
-def create_app() -> FastAPI:
-    application = FastAPI(
-        title="ROTA AI — Erzincan Akıllı Ulaşım & Filo Optimizasyon API",
-        version="1.0.0",
-    )
-
-    application.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
-    # Model yoksa ilk açılışta temel v1 modelini eğit
-    if not MODEL_PATH.exists() or not META_PATH.exists():
-        train_model(DEFAULT_CSV_PATH)
-
-    predictor = Predictor()
-    optimizer = FleetOptimizer(predictor=predictor)
-    scheduler = DynamicHeadwayScheduler()
-    explainer = DemandExplainer(predictor=predictor)
-    drift_guard = DriftGuard(meta_path=META_PATH)
-
-    stops_df = pd.read_csv(STOPS_CSV_PATH) if STOPS_CSV_PATH.exists() else pd.DataFrame()
-    stops_catalog = stops_df.to_dict(orient="records") if not stops_df.empty else []
-
-    if UI_DIR.exists():
-        application.mount("/static", StaticFiles(directory=str(UI_DIR)), name="static")
-
-    @application.get("/", include_in_schema=False)
-    def serve_ui() -> Any:
-        index_file = UI_DIR / "index.html"
-        if index_file.exists():
-            return FileResponse(str(index_file))
-        return {
-            "message": "ROTA AI API aktif. Arayüz için src/hackathon/ui/index.html ekleyin.",
-            "docs": "/docs",
-        }
-
-    @application.get("/api/init")
-    def get_initial_state() -> dict[str, Any]:
-        """Arayüz ilk açılışında hat, durak, araç ve aktif model bilgilerini döner."""
-        logs = (
-            json.loads(LEARNING_LOG_PATH.read_text(encoding="utf-8"))
-            if LEARNING_LOG_PATH.exists()
-            else []
+def get_predictor() -> Predictor:
+    if state.predictor is None:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Model yüklü değil: {state.load_error}. Önce POST {settings.api_prefix}/model/train çağırın.",
         )
+    return state.predictor
 
-        # Küresel SHAP önem sırası (örneklem üzerinden hızlı hesap)
-        global_imp: list[dict[str, Any]] = []
-        if DEFAULT_CSV_PATH.exists():
-            sample_df = pd.read_csv(DEFAULT_CSV_PATH).sample(n=250, random_state=42)
-            global_imp = explainer.global_importance(sample_df)
 
-        return {
-            "model": {
-                "version": predictor.version,
-                "metrics": predictor.metadata.get("metrics", {}),
-                "last_updated": predictor.metadata.get("last_updated"),
-                "drift_mae_threshold": DRIFT_MAE_THRESHOLD,
-            },
-            "routes": ROUTE_CONFIGS,
-            "bus_specs": BUS_SPECS,
-            "diesel_price_tl": DIESEL_PRICE_TL,
-            "stops": stops_catalog,
-            "global_importance": global_imp,
-            "learning_log": logs[-10:],
-        }
+# Oturum jetonları bellekte tutulur (sunucu yeniden başlarsa yeniden giriş gerekir).
+_tokens: dict[str, float] = {}
+_tokens_lock = threading.Lock()
 
-    @application.post("/api/optimize-hour")
-    def optimize_hour(req: ScenarioRequest) -> dict[str, Any]:
-        """Admin Komuta Merkezi: Saatlik darboğaz, SHAP ve dinamik kalkış dakikaları."""
-        try:
-            opt_res = optimizer.optimize_route_hour(
-                hat_id=req.hat_id,
-                yon=req.yon,
-                saat=req.saat,
-                haftanin_gunu=req.haftanin_gunu,
-                ay=req.ay,
-                universite_durumu=req.universite_durumu,
-                resmi_tatil=req.resmi_tatil,
-                sicaklik_c=req.sicaklik_c,
-                yagis_orani=req.yagis_orani,
-                include_shap=req.include_shap,
-            )
-            sched_res = scheduler.schedule_from_optimization_result(opt_res)
 
-            # Orijinal belediye sefer sayısındaki sabit kalkış saatlerini de kıyas için ekle
-            baseline_fixed_departures = [
-                f"{req.saat:02d}:{int(round(60.0 * k / opt_res.baseline_trips)):02d}"
-                for k in range(opt_res.baseline_trips)
-            ]
+def _same(a: str, b: str) -> bool:
+    return secrets.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
 
-            payload = asdict(opt_res)
-            payload["model_version"] = predictor.version
-            payload["baseline_fixed_departures"] = baseline_fixed_departures
-            payload["schedule"] = sched_res.to_dict()
-            return payload
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @application.post("/api/simulate-day")
-    def simulate_day(req: DailySimulationRequest) -> dict[str, Any]:
-        """07:00 - 22:00 arası günlük ve aylık bütçe/yakıt simülasyonu."""
-        try:
-            report = optimizer.simulate_daily_fleet(
-                hat_id=req.hat_id,
-                yon=req.yon,
-                haftanin_gunu=req.haftanin_gunu,
-                ay=req.ay,
-                universite_durumu=req.universite_durumu,
-                resmi_tatil=req.resmi_tatil,
-                sicaklik_c=req.sicaklik_c,
-                yagis_orani=req.yagis_orani,
-                start_hour=req.start_hour,
-                end_hour=req.end_hour,
-            )
-            report["model_version"] = predictor.version
-            return report
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+def _issue_token() -> tuple[str, int]:
+    token = secrets.token_urlsafe(32)
+    expires = time.time() + settings.token_ttl_minutes * 60
+    with _tokens_lock:
+        now = time.time()
+        for t in [t for t, exp in _tokens.items() if exp < now]:
+            _tokens.pop(t, None)
+        _tokens[token] = expires
+    return token, int(expires)
 
-    @application.post("/api/passenger-view")
-    def passenger_view(req: PassengerViewRequest) -> dict[str, Any]:
-        """Vatandaş/Yolcu Ekranı: Seçili durak için AI optimize seferler ve doluluk durumu."""
-        ordered_stops = optimizer.get_ordered_stops(req.hat_id, req.yon)
-        if req.durak_id not in ordered_stops:
+
+def _token_valid(token: str) -> bool:
+    with _tokens_lock:
+        exp = _tokens.get(token)
+        if exp is None:
+            return False
+        if exp < time.time():
+            _tokens.pop(token, None)
+            return False
+        return True
+
+
+def _bearer(authorization: str | None) -> str | None:
+    if authorization and authorization.lower().startswith("bearer "):
+        return authorization[7:].strip() or None
+    return None
+
+
+def require_admin(
+    x_api_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+) -> None:
+    """
+    Modeli değiştiren uçları korur. Kabul edilen kimlikler:
+      - X-API-Key başlığı (HACKATHON_ADMIN_API_KEY) — betikler / CI için
+      - Authorization: Bearer <jeton> — /api/auth/login ile alınan panel oturumu
+    Hiçbir kimlik yöntemi tanımlı değilse (geliştirme modu) uçlar açıktır.
+    """
+    if not settings.auth_enabled:
+        return
+    if settings.admin_api_key and x_api_key and _same(x_api_key, settings.admin_api_key):
+        return
+    token = _bearer(authorization)
+    if token and _token_valid(token):
+        return
+    raise HTTPException(status_code=401, detail="Yetkisiz: geçerli oturum veya X-API-Key gerekli.")
+
+
+def validate_categories(predictor: Predictor, records: list[dict[str, Any]]) -> None:
+    """
+    Modelin eğitimde görmediği kategorik değerler pandas tarafından sessizce
+    NaN'a çevrilir. Bunun yerine istemciye açık bir 422 hatası döndürülür.
+    """
+    for col in predictor.cat_cols:
+        allowed = {str(c) for c in predictor.categories.get(col, [])}
+        unknown = sorted({str(r[col]) for r in records if str(r.get(col)) not in allowed})
+        if unknown:
             raise HTTPException(
-                status_code=400,
-                detail=f"{req.durak_id} durağı {req.hat_id} hattında yer almıyor.",
+                status_code=422,
+                detail={
+                    "message": f"'{col}' alanında modelin tanımadığı değer(ler) var.",
+                    "unknown_values": unknown,
+                    "allowed_values": sorted(allowed),
+                },
             )
 
-        opt_res = optimizer.optimize_route_hour(
-            hat_id=req.hat_id,
-            yon=req.yon,
-            saat=req.saat,
-            haftanin_gunu=req.haftanin_gunu,
-            ay=req.ay,
-            universite_durumu=req.universite_durumu,
-            resmi_tatil=req.resmi_tatil,
-            sicaklik_c=req.sicaklik_c,
-            yagis_orani=req.yagis_orani,
-            include_shap=False,
+
+def check_batch_size(n: int) -> None:
+    if n > settings.max_batch_records:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Tek istekte en fazla {settings.max_batch_records} kayıt gönderilebilir (gelen: {n}).",
         )
-        sched_res = scheduler.schedule_from_optimization_result(opt_res)
 
-        stop_idx = ordered_stops.index(req.durak_id)
-        remaining_stops = ordered_stops[stop_idx:]
-        stop_map = {s["durak_id"]: s for s in opt_res.stop_breakdown}
 
-        # Seçili durağa kadar biriken doluluk oranını sefer slotlarına yansıt
-        selected_stop_info = stop_map.get(req.durak_id)
-        corridor_ratio = (
-            (selected_stop_info["cumulative_onboard"] / opt_res.peak_onboard_load)
-            if (selected_stop_info and opt_res.peak_onboard_load > 0)
-            else 0.75
-        )
-        corridor_ratio = min(1.0, max(0.25, corridor_ratio))
+def check_hour_range(start_hour: int, end_hour: int) -> None:
+    if start_hour > end_hour:
+        raise HTTPException(status_code=422, detail="start_hour, end_hour değerinden büyük olamaz.")
 
-        # Hat başından ilgili durağa tahmini varış süresi (durak başı ~1.8 dk)
-        travel_offset_min = int(round(stop_idx * 1.8))
 
-        upcoming_buses: list[dict[str, Any]] = []
-        for slot in sched_res.trips:
-            est_load = round(slot["expected_peak_load"] * corridor_ratio, 1)
-            occ_pct = min(100.0, round((est_load / sched_res.vehicle_capacity) * 100, 1))
-            arr_total_min = req.saat * 60 + slot["departure_minute"] + travel_offset_min
-            arr_h = (arr_total_min // 60) % 24
-            arr_m = arr_total_min % 60
+def _records(items: list[Any]) -> list[dict[str, Any]]:
+    return [item.model_dump(exclude_none=True) for item in items]
 
-            if occ_pct >= 85:
-                comfort = "YOĞUN"
-            elif occ_pct >= 55:
-                comfort = "DENGELİ"
-            else:
-                comfort = "RAHAT"
 
-            upcoming_buses.append(
-                {
-                    "trip_no": slot["trip_no"],
-                    "origin_departure_time": slot["departure_time"],
-                    "estimated_stop_arrival": f"{arr_h:02d}:{arr_m:02d}",
-                    "vehicle_type": opt_res.ai_vehicle_type,
-                    "vehicle_label": BUS_SPECS[opt_res.ai_vehicle_type]["label"],
-                    "capacity": sched_res.vehicle_capacity,
-                    "estimated_onboard": est_load,
-                    "occupancy_pct": occ_pct,
-                    "comfort_status": comfort,
-                    "avg_wait_min": slot["avg_passenger_wait_min"],
-                }
-            )
+# ==============================================================================
+# UYGULAMA
+# ==============================================================================
+app = FastAPI(
+    title=settings.app_title,
+    version=settings.app_version,
+    description=(
+        "Sürekli öğrenen XGBoost talep tahmini, TreeSHAP açıklamaları, "
+        "kavram kayması koruması, filo optimizasyonu ve dinamik kalkış çizelgesi."
+    ),
+    lifespan=lifespan,
+)
 
-        # Yolcuya akıllı tavsiye üret
-        if upcoming_buses:
-            best_bus = min(upcoming_buses, key=lambda b: b["occupancy_pct"])
-            first_bus = upcoming_buses[0]
-            if opt_res.extra_trips > 0:
-                advisory = (
-                    f"Yoğun saat nedeniyle hattınıza +{opt_res.extra_trips} AI ek sefer tanımlandı. "
-                    f"En rahat araç {best_bus['estimated_stop_arrival']} seferi (%{best_bus['occupancy_pct']:.0f} doluluk)."
-                )
-            elif first_bus["occupancy_pct"] > 75 and best_bus["trip_no"] != first_bus["trip_no"]:
-                advisory = (
-                    f"{first_bus['estimated_stop_arrival']} aracı %{first_bus['occupancy_pct']:.0f} dolu; "
-                    f"{best_bus['estimated_stop_arrival']} seferinde yer bulma ihtimaliniz daha yüksek."
-                )
-            else:
-                advisory = (
-                    f"Sıradaki {first_bus['estimated_stop_arrival']} seferi ({first_bus['vehicle_label']}) "
-                    f"%{first_bus['occupancy_pct']:.0f} dolulukla konforlu durumda."
-                )
-        else:
-            advisory = "Seçilen saat dilimi için aktif sefer bulunamadı."
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials="*" not in settings.cors_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
-        route_progress = [
-            {
-                "durak_id": d_id,
-                "durak_adi": optimizer.stop_names.get(d_id, d_id),
-                "is_current": d_id == req.durak_id,
-                "is_destination": d_id == ordered_stops[-1],
-                "status": stop_map[d_id]["status"] if d_id in stop_map else "SON DURAK (İNİŞ)",
-                "cumulative_onboard": stop_map[d_id]["cumulative_onboard"] if d_id in stop_map else 0,
-            }
-            for d_id in remaining_stops
-        ]
 
-        return {
-            "hat_id": req.hat_id,
-            "route_name": ROUTE_CONFIGS[req.hat_id]["name"],
-            "yon": req.yon,
-            "selected_stop_id": req.durak_id,
-            "selected_stop_name": optimizer.stop_names.get(req.durak_id, req.durak_id),
-            "advisory": advisory,
-            "ai_extra_trips": opt_res.extra_trips,
-            "wait_time_saved_min": sched_res.wait_time_saved_min,
-            "upcoming_buses": upcoming_buses,
-            "route_progress": route_progress,
+@app.exception_handler(ValueError)
+async def value_error_handler(_: Request, exc: ValueError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.exception_handler(FileNotFoundError)
+async def file_not_found_handler(_: Request, exc: FileNotFoundError) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
+# ------------------------------------------------------------------------------
+# SİSTEM
+# ------------------------------------------------------------------------------
+system = APIRouter(prefix=settings.api_prefix, tags=["Sistem"])
+
+
+@system.get("/health")
+def health() -> dict[str, Any]:
+    return {
+        "status": "ok" if state.ready else "model_missing",
+        "model_loaded": state.ready,
+        "model_version": state.predictor.version if state.predictor else None,
+        "detail": state.load_error,
+    }
+
+
+@system.get("/routes", summary="Hatlar, sıralı duraklar ve tarife aralıkları")
+def list_routes() -> dict[str, Any]:
+    stop_names = FleetOptimizer._load_stop_names()
+    out: dict[str, Any] = {}
+    for hat_id, cfg in ROUTE_CONFIGS.items():
+        out[hat_id] = {
+            **cfg,
+            "stops": [
+                {"durak_id": s, "ad": stop_names.get(s, s)} for s in cfg["stops_from_campus"]
+            ],
         }
+    return to_native(out)
 
-    @application.post("/api/drift/demo")
-    def run_drift_demo(req: DriftDemoRequest) -> dict[str, Any]:
-        """Jüri canlı demosu: Geçici anomali engelleme vs. kalıcı kavram kayması öğrenme."""
-        obs_df = _build_drift_demo_batch(predictor, req.scenario, req.hat_id)
-        result = predictor.observe_with_guard(obs_df, drift_guard=drift_guard)
-        result["scenario"] = req.scenario
-        result["sample_count"] = int(len(obs_df))
-        return result
 
-    @application.post("/api/demo/reset")
-    def reset_demo_state() -> dict[str, Any]:
-        """Sunum provası sonrası modeli ve DriftGuard durumunu temiz v1 sürümüne döndürür."""
-        v1_backup = VERSIONS_DIR / "xgb_demand_v1.json"
-        if v1_backup.exists():
-            shutil.copy2(v1_backup, MODEL_PATH)
-            if META_PATH.exists():
-                meta = json.loads(META_PATH.read_text(encoding="utf-8"))
-                meta["version"] = 1
-                meta["last_updated"] = dt.datetime.now().isoformat(timespec="seconds")
-                meta["metrics"].pop("last_incremental_pre_mae", None)
-                meta["metrics"].pop("last_incremental_post_mae", None)
-                META_PATH.write_text(
-                    json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
+@system.get("/stops", summary="Tüm duraklar (ID → ad)")
+def list_stops() -> list[dict[str, str]]:
+    names = FleetOptimizer._load_stop_names()
+    all_ids = sorted({s for cfg in ROUTE_CONFIGS.values() for s in cfg["stops_from_campus"]})
+    return [{"durak_id": s, "ad": names.get(s, s)} for s in all_ids]
+
+
+@system.get("/vehicles", summary="Araç tipleri ve yakıt fiyatı")
+def list_vehicles() -> dict[str, Any]:
+    return {"vehicles": BUS_SPECS, "diesel_price_tl": DIESEL_PRICE_TL}
+
+
+# ------------------------------------------------------------------------------
+# YÖNETİCİ GİRİŞİ
+# ------------------------------------------------------------------------------
+auth_router = APIRouter(prefix=f"{settings.api_prefix}/auth", tags=["Yönetici Girişi"])
+
+
+@auth_router.post("/login", response_model=LoginResponse, summary="Yönetici girişi, oturum jetonu döner")
+def login(body: LoginRequest) -> LoginResponse:
+    if settings.admin_password:
+        user_ok = _same(body.username.strip(), settings.admin_username)
+        pass_ok = _same(body.password, settings.admin_password)
+        if not (user_ok and pass_ok):
+            time.sleep(0.4)  # deneme-yanılmayı yavaşlat
+            raise HTTPException(status_code=401, detail="Kullanıcı adı veya şifre hatalı.")
+    elif settings.auth_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="Şifreyle giriş kapalı. HACKATHON_ADMIN_PASSWORD ortam değişkenini tanımlayın.",
+        )
+    token, expires = _issue_token()
+    return LoginResponse(access_token=token, expires_at=expires, auth_enabled=settings.auth_enabled)
+
+
+@auth_router.get("/me", summary="Oturum geçerli mi?", dependencies=[Depends(require_admin)])
+def me() -> dict[str, Any]:
+    return {"ok": True, "auth_enabled": settings.auth_enabled, "username": settings.admin_username}
+
+
+@auth_router.post("/logout", response_model=MessageResponse, summary="Oturumu kapat")
+def logout(authorization: str | None = Header(default=None)) -> MessageResponse:
+    token = _bearer(authorization)
+    if token:
+        with _tokens_lock:
+            _tokens.pop(token, None)
+    return MessageResponse(message="Oturum kapatıldı.")
+
+
+# ------------------------------------------------------------------------------
+# MODEL YÖNETİMİ
+# ------------------------------------------------------------------------------
+model_router = APIRouter(prefix=f"{settings.api_prefix}/model", tags=["Model Yönetimi"])
+
+
+@model_router.get("/info", summary="Aktif model metadata bilgisi")
+def model_info() -> dict[str, Any]:
+    predictor = get_predictor()
+    with state.lock:
+        return to_native(predictor.metadata)
+
+
+@model_router.get("/versions", summary="Diskte saklanan model versiyonları")
+def model_versions() -> dict[str, Any]:
+    versions: list[dict[str, Any]] = []
+    if VERSIONS_DIR.exists():
+        for path in VERSIONS_DIR.glob("xgb_demand_v*.json"):
+            match = re.search(r"_v(\d+)\.json$", path.name)
+            if match:
+                stat = path.stat()
+                versions.append(
+                    {"version": int(match.group(1)), "file": path.name, "size_bytes": stat.st_size}
                 )
-            if DEFAULT_CSV_PATH.exists():
-                if REPLAY_BUFFER_PATH.exists():
-                    REPLAY_BUFFER_PATH.unlink()
-                df_base = pd.read_csv(DEFAULT_CSV_PATH).sample(n=4000, random_state=42)
-                _update_replay_buffer(df_base)
-            if LEARNING_LOG_PATH.exists():
-                logs = json.loads(LEARNING_LOG_PATH.read_text(encoding="utf-8"))
-                base_logs = [item for item in logs if item.get("event") == "BASE_TRAINING"]
-                LEARNING_LOG_PATH.write_text(
-                    json.dumps(base_logs[:1], ensure_ascii=False, indent=2), encoding="utf-8"
-                )
+    versions.sort(key=lambda v: v["version"])
+    return {
+        "active_version": state.predictor.version if state.predictor else None,
+        "versions": versions,
+    }
+
+
+@model_router.get("/learning-log", summary="Öğrenme geçmişi (learning_log.json)")
+def learning_log(limit: int = Query(50, ge=1, le=1000)) -> dict[str, Any]:
+    if not LEARNING_LOG_PATH.exists():
+        return {"total": 0, "entries": []}
+    logs = json.loads(LEARNING_LOG_PATH.read_text(encoding="utf-8"))
+    return {"total": len(logs), "entries": to_native(logs[-limit:])}
+
+
+@model_router.post(
+    "/reload",
+    summary="Diskteki modeli belleğe yeniden yükle",
+    response_model=MessageResponse,
+    dependencies=[Depends(require_admin)],
+)
+def model_reload() -> MessageResponse:
+    state.load()
+    if not state.ready:
+        raise HTTPException(status_code=503, detail=state.load_error)
+    return MessageResponse(message="Model yeniden yüklendi.", data={"version": state.predictor.version})
+
+
+@model_router.post(
+    "/train",
+    summary="Temel modeli (v1) sıfırdan eğit",
+    description="Tarihsel CSV'den v1 modelini eğitir, deneyim havuzunu ve öğrenme günlüğünü sıfırlar.",
+    dependencies=[Depends(require_admin)],
+)
+def model_train() -> dict[str, Any]:
+    with state.lock:
+        metrics = train_model(DEFAULT_CSV_PATH)
+        state.load()
+        if state.predictor is not None:
+            state.predictor.reset_drift_guard()
+    return {"trained": True, "metrics": to_native(metrics)}
+
+
+# ------------------------------------------------------------------------------
+# TAHMİN
+# ------------------------------------------------------------------------------
+predict_router = APIRouter(prefix=f"{settings.api_prefix}/predict", tags=["Talep Tahmini"])
+
+
+@predict_router.post("", response_model=PredictResponse, summary="Tek durak / saat tahmini")
+def predict_single(body: DemandRecord) -> PredictResponse:
+    predictor = get_predictor()
+    record = body.model_dump()
+    validate_categories(predictor, [record])
+    with state.lock:
+        pred = predictor.predict_batch([record])[0]
+        return PredictResponse(model_version=predictor.version, tahmini_yolcu=pred)
+
+
+@predict_router.post("/batch", response_model=BatchPredictResponse, summary="Toplu tahmin")
+def predict_batch(body: BatchPredictRequest) -> BatchPredictResponse:
+    predictor = get_predictor()
+    check_batch_size(len(body.records))
+    records = _records(body.records)
+    validate_categories(predictor, records)
+    with state.lock:
+        preds = predictor.predict_batch(records)
+        return BatchPredictResponse(model_version=predictor.version, predictions=preds)
+
+
+@predict_router.post("/day", response_model=DayPredictResponse, summary="Bir durak için saatlik gün profili")
+def predict_day(body: DayPredictRequest) -> DayPredictResponse:
+    predictor = get_predictor()
+    check_hour_range(body.start_hour, body.end_hour)
+    params = body.model_dump()
+    validate_categories(predictor, [params])
+    with state.lock:
+        hourly = predictor.predict_day(**params)
+        version = predictor.version
+    peak = max(hourly, key=lambda h: h["tahmini_yolcu"])
+    return DayPredictResponse(
+        model_version=version,
+        durak_id=body.durak_id,
+        hourly=hourly,
+        toplam_yolcu=sum(h["tahmini_yolcu"] for h in hourly),
+        pik_saat=peak["saat"],
+    )
+
+
+# ------------------------------------------------------------------------------
+# AÇIKLANABİLİR YAPAY ZEKA (TreeSHAP)
+# ------------------------------------------------------------------------------
+explain_router = APIRouter(prefix=f"{settings.api_prefix}/explain", tags=["Açıklanabilirlik (SHAP)"])
+
+
+@explain_router.post("", summary="Tek tahminin özellik bazlı SHAP gerekçeleri")
+def explain_single(body: ExplainRequest) -> dict[str, Any]:
+    predictor = get_predictor()
+    params = body.model_dump()
+    top_k = params.pop("top_k")
+    validate_categories(predictor, [params])
+    with state.lock:
+        result = state.explainer.explain_record(params, top_k=top_k)
+    return to_native(result)
+
+
+@explain_router.post("/global", summary="Küresel özellik önemi (ortalama |SHAP|)")
+def explain_global(body: GlobalImportanceRequest | None = None) -> dict[str, Any]:
+    predictor = get_predictor()
+    body = body or GlobalImportanceRequest()
+
+    if body.records:
+        check_batch_size(len(body.records))
+        records: list[dict[str, Any]] | pd.DataFrame = _records(body.records)
+        validate_categories(predictor, records)
+        source = "request"
+    else:
+        n = body.sample_size or settings.default_global_shap_sample
+        if REPLAY_BUFFER_PATH.exists():
+            df, source = pd.read_csv(REPLAY_BUFFER_PATH), "replay_buffer"
+        elif DEFAULT_CSV_PATH.exists():
+            df, source = pd.read_csv(DEFAULT_CSV_PATH), "training_csv"
         else:
-            train_model(DEFAULT_CSV_PATH)
+            raise HTTPException(status_code=422, detail="Örneklem için kayıt gönderin; sunucuda veri bulunamadı.")
+        records = df.sample(n=min(n, len(df)), random_state=42)[predictor.features]
 
-        drift_guard.reset_state()
+    with state.lock:
+        ranking = state.explainer.global_importance(records)
+        version = predictor.version
+    return {
+        "model_version": version,
+        "sample_source": source,
+        "sample_size": len(records),
+        "ranking": to_native(ranking),
+    }
+
+
+# ------------------------------------------------------------------------------
+# SÜREKLİ ÖĞRENME & KAVRAM KAYMASI
+# ------------------------------------------------------------------------------
+learn_router = APIRouter(
+    prefix=f"{settings.api_prefix}/learn",
+    tags=["Sürekli Öğrenme"],
+    dependencies=[Depends(require_admin)],
+)
+
+
+@learn_router.post(
+    "/observe",
+    summary="Kapalı devre öğrenme (eşik tabanlı)",
+    description="Gerçekleşen yolcu sayılarını tahminle kıyaslar; gerekirse artımlı öğrenme yapar.",
+)
+def learn_observe(body: ObserveRequest) -> dict[str, Any]:
+    predictor = get_predictor()
+    check_batch_size(len(body.records))
+    records = _records(body.records)
+    validate_categories(predictor, records)
+    with state.lock:
+        result = predictor.observe_and_learn(
+            records, auto_update_on_drift_only=body.auto_update_on_drift_only
+        )
+    return to_native(result)
+
+
+@learn_router.post(
+    "/observe-guarded",
+    summary="Korumalı öğrenme (DriftGuard)",
+    description=(
+        "Geçici anomalileri (maç, konser) reddeder; yalnızca çok günlü ve yönlü "
+        "tutarlı kavram kaymasında temizlenmiş veriyle modeli günceller. "
+        "Gün bazlı analiz için kayıtlara `tarih` alanı ekleyin."
+    ),
+)
+def learn_observe_guarded(body: GuardedObserveRequest) -> dict[str, Any]:
+    predictor = get_predictor()
+    check_batch_size(len(body.records))
+    records = _records(body.records)
+    validate_categories(predictor, records)
+    with state.lock:
+        result = predictor.observe_with_guard(records)
+    return to_native(result)
+
+
+@learn_router.post(
+    "/incremental",
+    summary="Doğrudan artımlı öğrenme (drift kontrolü olmadan)",
+)
+def learn_incremental(body: IncrementalLearnRequest) -> dict[str, Any]:
+    predictor = get_predictor()
+    check_batch_size(len(body.records))
+    records = _records(body.records)
+    validate_categories(predictor, records)
+
+    kwargs: dict[str, Any] = {"replay_sample_size": body.replay_sample_size}
+    if body.new_data_weight is not None:
+        kwargs["new_data_weight"] = body.new_data_weight
+    if body.n_new_trees is not None:
+        kwargs["n_new_trees"] = body.n_new_trees
+    if body.learning_rate is not None:
+        kwargs["learning_rate"] = body.learning_rate
+
+    with state.lock:
+        report = incremental_learn(pd.DataFrame(records), **kwargs)
         predictor.reload()
-
-        return {
-            "reset": True,
-            "version": predictor.version,
-            "metrics": predictor.metadata.get("metrics", {}),
-        }
-
-    return application
+    return {"updated": True, **to_native(report)}
 
 
-app = create_app()
+drift_router = APIRouter(prefix=f"{settings.api_prefix}/drift", tags=["Sürekli Öğrenme"])
+
+
+@drift_router.get("/state", summary="DriftGuard iç durumu")
+def drift_state() -> dict[str, Any]:
+    guard = get_predictor().drift_guard
+    return {
+        "consecutive_drift_days": guard.consecutive_drift_days,
+        "page_hinkley_stat": guard.page_hinkley_stat,
+        "last_drift_sign": guard._last_drift_sign,
+        "baseline_mae": guard.baseline_mae,
+        "mae_threshold": guard.mae_threshold,
+        "min_persistence_days": guard.min_persistence_days,
+        "min_directional_consistency": guard.min_directional_consistency,
+    }
+
+
+@drift_router.post(
+    "/reset",
+    summary="DriftGuard sayaçlarını sıfırla",
+    response_model=MessageResponse,
+    dependencies=[Depends(require_admin)],
+)
+def drift_reset() -> MessageResponse:
+    predictor = get_predictor()
+    with state.lock:
+        predictor.reset_drift_guard()
+    return MessageResponse(message="DriftGuard durumu sıfırlandı.")
+
+
+# ------------------------------------------------------------------------------
+# FİLO OPTİMİZASYONU
+# ------------------------------------------------------------------------------
+optimize_router = APIRouter(prefix=f"{settings.api_prefix}/optimize", tags=["Filo Optimizasyonu"])
+
+
+def _scenario_records_for_route(hat_id: str, yon: str, extra: dict[str, Any]) -> list[dict[str, Any]]:
+    """Kategori doğrulaması için hattın tüm duraklarını kayıt listesine çevirir."""
+    stops = ROUTE_CONFIGS[hat_id]["stops_from_campus"]
+    return [{"durak_id": s, "hat_id": hat_id, "yon": yon, **extra} for s in stops]
+
+
+@optimize_router.post("/hour", summary="Tek saat için durak bazlı yük ve filo kararı")
+def optimize_hour(body: OptimizeHourRequest) -> dict[str, Any]:
+    predictor = get_predictor()
+    params = body.model_dump()
+    validate_categories(
+        predictor,
+        _scenario_records_for_route(
+            body.hat_id, body.yon, {"universite_durumu": body.universite_durumu}
+        ),
+    )
+    with state.lock:
+        result = state.optimizer.optimize_route_hour(**params)
+    return to_native(result.__dict__)
+
+
+@optimize_router.post("/day", summary="Günlük filo planı ve 30 günlük tasarruf projeksiyonu")
+def optimize_day(body: OptimizeDayRequest) -> dict[str, Any]:
+    predictor = get_predictor()
+    check_hour_range(body.start_hour, body.end_hour)
+    validate_categories(
+        predictor,
+        _scenario_records_for_route(
+            body.hat_id, body.yon, {"universite_durumu": body.universite_durumu}
+        ),
+    )
+    with state.lock:
+        result = state.optimizer.simulate_daily_fleet(**body.model_dump())
+    return to_native(result)
+
+
+# ------------------------------------------------------------------------------
+# DİNAMİK KALKIŞ ÇİZELGESİ
+# ------------------------------------------------------------------------------
+schedule_router = APIRouter(prefix=f"{settings.api_prefix}/schedule", tags=["Dinamik Çizelge"])
+
+
+@schedule_router.post(
+    "/hour",
+    summary="Verilen talep ve sefer sayısı için kalkış dakikaları",
+    description="Model çağırmaz; sabit aralıklı tarife ile optimize edilmiş tarifeyi kıyaslar.",
+)
+def schedule_hour(body: ScheduleHourRequest) -> dict[str, Any]:
+    result = state.scheduler.optimize_hour_schedule(**body.model_dump())
+    return to_native(result.to_dict())
+
+
+@schedule_router.post(
+    "/from-scenario",
+    response_model=ScheduleFromScenarioResponse,
+    summary="Tahmin → filo kararı → dakika çizelgesi (uçtan uca)",
+)
+def schedule_from_scenario(body: ScheduleFromScenarioRequest) -> ScheduleFromScenarioResponse:
+    predictor = get_predictor()
+    params = body.model_dump()
+    arrival_profile = params.pop("arrival_profile")
+    peak_minute = params.pop("peak_minute")
+    validate_categories(
+        predictor,
+        _scenario_records_for_route(
+            body.hat_id, body.yon, {"universite_durumu": body.universite_durumu}
+        ),
+    )
+    with state.lock:
+        opt = state.optimizer.optimize_route_hour(**params)
+    schedule = state.scheduler.schedule_from_optimization_result(
+        opt, arrival_profile=arrival_profile, peak_minute=peak_minute
+    )
+    return ScheduleFromScenarioResponse(
+        optimization=to_native(opt.__dict__),
+        schedule=to_native(schedule.to_dict()),
+    )
+
+
+@schedule_router.post(
+    "/occupancy",
+    summary="Sefer × durak doluluk matrisi (mevcut tarife ve AI planı)",
+    description=(
+        "Her seferin her duraktaki tahmini yükünü ve doluluk yüzdesini döndürür. "
+        "Mevcut sabit tarife ile AI planı aynı pik dalga varsayımıyla hesaplanır."
+    ),
+)
+def schedule_occupancy(body: OccupancyRequest) -> dict[str, Any]:
+    predictor = get_predictor()
+    params = body.model_dump()
+    peak_minute = params.pop("peak_minute")
+    validate_categories(
+        predictor,
+        _scenario_records_for_route(
+            body.hat_id, body.yon, {"universite_durumu": body.universite_durumu}
+        ),
+    )
+    with state.lock:
+        opt = state.optimizer.optimize_route_hour(**params, include_shap=False)
+    return to_native(build_occupancy(opt, state.scheduler, peak_minute=peak_minute))
+
+
+# ------------------------------------------------------------------------------
+# ROUTER KAYITLARI & ARAYÜZ
+# ------------------------------------------------------------------------------
+for router in (
+    system,
+    auth_router,
+    model_router,
+    predict_router,
+    explain_router,
+    learn_router,
+    drift_router,
+    optimize_router,
+    schedule_router,
+):
+    app.include_router(router)
+
+
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    target = "/ui/" if settings.serve_ui and settings.ui_dir.exists() else "/docs"
+    return RedirectResponse(url=target)
+
+
+if settings.serve_ui and settings.ui_dir.exists():
+    app.mount("/ui", StaticFiles(directory=settings.ui_dir, html=True), name="ui")

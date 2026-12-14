@@ -415,6 +415,21 @@ class DynamicHeadwayScheduler:
             trips=[asdict(t) for t in trip_slots],
         )
 
+    def trip_load_shares(
+        self,
+        departures: list[int],
+        profile: str = "surge",
+        peak_minute: float = 18.0,
+    ) -> list[float]:
+        """
+        Verilen kalkış dakikaları için saatlik talebin her sefere düşen payını
+        (toplamı 1.0) döndürür. Pik dalga profiliyle en yoğun seferin payı
+        ortalamanın belirgin üzerine çıkar.
+        """
+        _, mids, bins, _ = self._build_arrival_grid(1.0, profile, peak_minute)
+        ev = self._evaluate_departures(departures, mids, bins, 1.0, 1, 1)
+        return [float(x) for x in ev["loads"]]
+
     def schedule_from_optimization_result(
         self,
         opt_result: HourlyOptimizationResult,

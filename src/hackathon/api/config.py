@@ -1,27 +1,59 @@
-"""Ayarlar. Hepsi ortam değişkeniyle ezilebilir."""
+"""
+API çalışma zamanı ayarları.
+
+Tüm değerler ortam değişkenlerinden okunur; ek bağımlılık (pydantic-settings)
+gerektirmez. Örnek:
+
+    export HACKATHON_ADMIN_API_KEY="gizli-anahtar"
+    export HACKATHON_CORS_ORIGINS="http://localhost:5500,http://127.0.0.1:5500"
+"""
+from __future__ import annotations
+
 import os
+from dataclasses import dataclass, field
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent.parent
-DATA_DIR = Path(os.getenv("ROTA_DATA_DIR", BASE / "data"))
-DATA_DIR.mkdir(parents=True, exist_ok=True)
-DB_PATH = DATA_DIR / "rota.db"
-WEB_DIR = BASE / "ui"
 
-LINES = ("14A", "14B")
-STOP_COUNT = 20
-HOURS = range(7, 23)  # 07:00-22:00
+def _split_csv(value: str) -> list[str]:
+    return [item.strip() for item in value.split(",") if item.strip()]
 
-CAPACITY = {"Standart": 90, "Midibüs": 45}
-COMFORT_LIMIT = 58
-MIDI_LIMIT = 32
 
-ROUTE_KM = float(os.getenv("ROTA_ROUTE_KM", "18"))
-FUEL_L_100KM = {
-    "Standart": float(os.getenv("ROTA_FUEL_STD", "38")),
-    "Midibüs": float(os.getenv("ROTA_FUEL_MIDI", "24")),
-}
+@dataclass(frozen=True)
+class Settings:
+    app_title: str = "Erzincan 14-A / 14-B Akıllı Ulaşım API"
+    app_version: str = "1.0.0"
+    api_prefix: str = "/api"
 
-PRIOR_WEIGHT = float(os.getenv("ROTA_PRIOR_WEIGHT", "20"))
-TOKEN_TTL = int(os.getenv("ROTA_TOKEN_TTL_HOURS", "12")) * 3600
-CORS_ORIGINS = [o.strip() for o in os.getenv("ROTA_CORS_ORIGINS", "*").split(",") if o.strip()]
+    # Boş bırakılırsa yönetim (model eğitimi, öğrenme, sıfırlama) uçları korumasız çalışır.
+    admin_api_key: str | None = field(
+        default_factory=lambda: os.getenv("HACKATHON_ADMIN_API_KEY") or None
+    )
+    # Yönetici paneli girişi (login.html). Şifre tanımlı değilse ve API anahtarı da
+    # yoksa sistem "geliştirme modunda" çalışır: giriş her bilgiyle kabul edilir.
+    admin_username: str = field(
+        default_factory=lambda: os.getenv("HACKATHON_ADMIN_USER", "admin")
+    )
+    admin_password: str | None = field(
+        default_factory=lambda: os.getenv("HACKATHON_ADMIN_PASSWORD") or None
+    )
+    token_ttl_minutes: int = int(os.getenv("HACKATHON_TOKEN_TTL_MIN", "480"))
+
+    cors_origins: list[str] = field(
+        default_factory=lambda: _split_csv(os.getenv("HACKATHON_CORS_ORIGINS", "*"))
+    )
+
+    # Tek istekte kabul edilen en fazla kayıt (toplu tahmin / gözlem gönderimi)
+    max_batch_records: int = int(os.getenv("HACKATHON_MAX_BATCH", "5000"))
+    # Global SHAP önem analizinde varsayılan örneklem boyutu
+    default_global_shap_sample: int = int(os.getenv("HACKATHON_SHAP_SAMPLE", "500"))
+
+    # Arayüz (index.html, admin.html) aynı sunucudan /ui altında servis edilir
+    ui_dir: Path = Path(__file__).resolve().parent.parent / "ui"
+    serve_ui: bool = os.getenv("HACKATHON_SERVE_UI", "1") == "1"
+
+    @property
+    def auth_enabled(self) -> bool:
+        return bool(self.admin_api_key or self.admin_password)
+
+
+settings = Settings()
