@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yönetici Girişi · Erzincan Akıllı Ulaşım</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+body{font-family:Roboto,system-ui,sans-serif;color:#111827;background:#F6F7F9}
+.hero{background:#374151 url("https://ciglikmedyacom.teimg.com/crop/1280x720/ciglikmedya-com/uploads/2026/11/yeni-otobusler.jpg") center/cover}
+.f{display:block;width:100%;margin-top:.35rem;border:1px solid #E5E7EB;border-radius:.6rem;padding:.7rem .8rem;background:#fff;font-size:.95rem;color:#111827;min-height:44px}
+.f:focus{outline:2px solid #FACC15;border-color:#FACC15}
+.f[aria-invalid=true]{border-color:#DC2626}
+@keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes wide{from{transform:scaleX(0)}}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@media (prefers-reduced-motion:no-preference){
+  .card{animation:up .8s cubic-bezier(.2,.8,.2,1) both}
+  .bar{transform-origin:left;animation:wide .7s .5s both}
+  .shake{animation:shake .35s}
+}
+</style>
+</head>
+<body>
+<main class="hero relative min-h-screen min-h-[100svh] text-white">
+  <div class="absolute inset-0 bg-gray-900/60"></div>
+
+  <header class="relative max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+    <a href="index.html" class="flex items-center gap-3">
+      <span class="grid place-items-center w-9 h-9 shrink-0 rounded-xl bg-orange-500"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 18v3M16 18v3M8 14.5h.01M16 14.5h.01"/></svg></span>
+      <span class="leading-tight"><b class="block">Erzincan</b><span class="block text-xs text-gray-200">Akıllı Ulaşım</span></span>
+    </a>
+    <a href="index.html" class="rounded-xl border border-white/30 hover:bg-white/10 px-4 py-2 text-sm font-medium whitespace-nowrap">← Ana sayfa</a>
+  </header>
+
+  <div class="relative max-w-6xl mx-auto px-4 py-8 lg:py-16 grid lg:grid-cols-2 gap-10 items-center">
+    <div class="hidden lg:block">
+      <h1 class="text-5xl font-bold leading-tight">Komuta merkezine<br>hoş geldiniz.</h1>
+      <div class="bar w-12 h-0.5 bg-yellow-400 mt-5"></div>
+      <p class="text-gray-100 mt-6 max-w-md leading-relaxed">Durak yoğunluğunu, ek sefer önerilerini, filo durumunu ve yakıt tasarrufunu tek ekrandan yönetin.</p>
+      <ul class="mt-8 space-y-3 text-sm">
+        <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-orange-500"></span>20 durakta anlık darboğaz takibi</li>
+        <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-orange-500"></span>Sabit ve AI kalkış çizelgesi karşılaştırması</li>
+        <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-orange-500"></span>Araç kayıtları ve bakım takvimi</li>
+      </ul>
+    </div>
+
+    <section class="card w-full max-w-md mx-auto lg:mr-0 bg-white text-gray-900 border border-gray-200 border-t-2 border-t-yellow-400 rounded-3xl shadow-2xl p-6 sm:p-8" aria-labelledby="bas">
+      <span class="grid place-items-center w-11 h-11 rounded-xl bg-orange-100 text-orange-600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+      <h2 id="bas" class="text-2xl font-bold mt-4">Yönetici girişi</h2>
+      <p class="text-sm text-gray-600 mt-1">Devam etmek için hesabınızla oturum açın.</p>
+
+      <div id="err" role="alert" class="hidden rounded-xl border-l-4 border-red-600 bg-red-50 text-red-800 px-4 py-3 text-sm mt-5"></div>
+
+      <form id="lf" class="mt-6 space-y-4" novalidate>
+        <label class="block text-xs text-gray-500">Kullanıcı adı veya e-posta
+          <input class="f" name="u" type="text" autocomplete="username" required>
+        </label>
+        <div>
+          <div class="flex justify-between text-xs text-gray-500"><label for="pw">Şifre</label><a href="mailto:info@example.com?subject=Şifre%20sıfırlama" class="text-orange-700 hover:underline">Şifremi unuttum</a></div>
+          <div class="relative">
+            <input id="pw" class="f pr-24" name="p" type="password" autocomplete="current-password" required>
+            <button type="button" id="eye" class="absolute right-1 top-1/2 -translate-y-1/2 mt-[.175rem] rounded-lg px-3 min-h-[36px] text-xs font-medium text-gray-600 hover:text-orange-700" aria-pressed="false">Göster</button>
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-sm text-gray-600 min-h-[44px]"><input type="checkbox" name="r" class="w-4 h-4 accent-orange-600"> Beni bu cihazda hatırla</label>
+        <button type="submit" class="w-full rounded-xl px-5 py-3 min-h-[48px] font-medium text-white bg-orange-600 hover:bg-orange-700">Giriş yap</button>
+      </form>
+
+      <p class="text-xs text-gray-500 mt-6 leading-relaxed border-t border-gray-100 pt-4">Bu alan yalnızca yetkili belediye ve kooperatif yöneticileri içindir. Erişim için <a class="text-orange-700 hover:underline" href="index.html#demo">demo talep edin</a> veya <a class="text-orange-700 hover:underline" href="mailto:info@example.com">bize yazın</a>.</p>
+    </section>
+  </div>
+</main>
+
+<script>
+const API=location.protocol==='file:'?'http://localhost:8000':'';
+const F=document.getElementById('lf'), err=document.getElementById('err'), pw=document.getElementById('pw');
+document.getElementById('eye').onclick=e=>{const s=pw.type==='password';pw.type=s?'text':'password';e.target.textContent=s?'Gizle':'Göster';e.target.setAttribute('aria-pressed',s)};
+F.onsubmit=e=>{
+  e.preventDefault();
+  const bad=[F.u,F.p].filter(i=>!i.value.trim());
+  [F.u,F.p].forEach(i=>i.setAttribute('aria-invalid',bad.includes(i)));
+  if(bad.length){
+    err.textContent=bad.length===2?'Kullanıcı adı ve şifre gerekli.':bad[0]===F.u?'Kullanıcı adınızı girin.':'Şifrenizi girin.';
+    err.classList.remove('hidden');bad[0].focus();
+    F.classList.remove('shake');void F.offsetWidth;F.classList.add('shake');return;
+  }
+  err.classList.add('hidden');
+  const btn=F.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Giriş yapılıyor…';
+  const fail=m=>{err.textContent=m;err.classList.remove('hidden');btn.disabled=false;btn.textContent='Giriş yap';
+    F.classList.remove('shake');void F.offsetWidth;F.classList.add('shake')};
+  fetch(API+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({username:F.u.value.trim(),password:F.p.value})})
+  .then(async r=>{
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok) return fail(d.detail||'Giriş yapılamadı.');
+    const store=F.r.checked?localStorage:sessionStorage;
+    try{localStorage.removeItem('rota-token');sessionStorage.removeItem('rota-token');store.setItem('rota-token',d.token)}
+    catch(_){return fail('Tarayıcı oturum bilgisini kaydetmeye izin vermiyor.')}
+    location.href='admin.html';
+  })
+  .catch(()=>fail('Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.'));
+};
+</script>
+</body>
+</html>

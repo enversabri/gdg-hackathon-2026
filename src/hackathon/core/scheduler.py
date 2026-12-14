@@ -16,8 +16,6 @@ import numpy as np
 
 from .optimizer import BUS_SPECS, HourlyOptimizationResult
 
-PEAK_COMMUTE_HOURS = {7, 8, 9, 12, 13, 16, 17, 18}
-
 
 @dataclass
 class TripSlot:
@@ -79,6 +77,7 @@ class DynamicHeadwayScheduler:
         wait_weight: float = 1.0,
         imbalance_weight: float = 2.0,
         overcrowd_weight: float = 30.0,
+        surge_load_ratio_threshold: float = 0.65,
     ) -> None:
         if min_headway_min < 1:
             raise ValueError("min_headway_min en az 1 dakika olmalıdır.")
@@ -86,6 +85,7 @@ class DynamicHeadwayScheduler:
         self.wait_weight = float(wait_weight)
         self.imbalance_weight = float(imbalance_weight)
         self.overcrowd_weight = float(overcrowd_weight)
+        self.surge_load_ratio_threshold = float(surge_load_ratio_threshold)
 
     @staticmethod
     def _build_arrival_grid(
@@ -110,7 +110,9 @@ class DynamicHeadwayScheduler:
             base_flow = 0.45
             density = base_flow + primary_wave + secondary_wave
         else:
-            raise ValueError(f"Geçersiz arrival_profile: {profile}. Beklenen: 'surge' veya 'uniform'")
+            raise ValueError(
+                f"Geçersiz arrival_profile: {profile}. Beklenen: 'surge' veya 'uniform'"
+            )
 
         seg_raw = 0.5 * (density[:-1] + density[1:]) * dt
         total_raw = float(np.sum(seg_raw))
@@ -272,8 +274,8 @@ class DynamicHeadwayScheduler:
         Tek bir saat dilimi için sabit aralıklı kalkış tarifesi ile AI dinamik
         kalkış dakikalarını kıyaslar ve sefer bazlı ayrıntılı çizelge üretir.
         """
-        if num_trips < 1:
-            raise ValueError("num_trips en az 1 olmalıdır.")
+        if num_trips < 1 or num_trips > 60:
+            raise ValueError("num_trips 1 ile 60 arasında olmalıdır.")
         if vehicle_type not in BUS_SPECS:
             raise ValueError(f"Geçersiz vehicle_type: {vehicle_type}")
 
@@ -281,9 +283,12 @@ class DynamicHeadwayScheduler:
         capacity = int(spec["capacity"])
         comfortable_limit = int(spec["comfortable_limit"])
 
+        # Statik saat listesi yerine tahmin edilen talep/kapasite oranına göre dinamik profil seçimi
+        load_ratio = float(corridor_peak_demand) / max(1, num_trips * comfortable_limit)
         profile = arrival_profile or (
-            "surge" if saat in PEAK_COMMUTE_HOURS else "uniform"
+            "surge" if load_ratio >= self.surge_load_ratio_threshold else "uniform"
         )
+
         grid_t, mids, bin_passengers, cum_arrivals = self._build_arrival_grid(
             total_demand=corridor_peak_demand,
             profile=profile,
@@ -324,7 +329,7 @@ class DynamicHeadwayScheduler:
             elif load_val > comfortable_limit:
                 status = "YOĞUN SEFER"
             elif load_val <= BUS_SPECS["midibus"]["comfortable_limit"]:
-                status = "RAHAt / MİDİBÜS UYGUN"
+                status = "RAHAT / MİDİBÜS UYGUN"
             else:
                 status = "DENGELİ"
 
@@ -366,15 +371,20 @@ class DynamicHeadwayScheduler:
                 f"({', '.join(dyn_labels)}) zaten optimum."
             )
         else:
+            load_clause = (
+                f"en yoğun araç doluluğu {fixed_eval['max_bus_load']:.1f} -> "
+                f"{dyn_eval['max_bus_load']:.1f} yolcuya düşürüldü"
+                if peak_load_red > 0
+                else f"en yoğun araç doluluğu ({dyn_eval['max_bus_load']:.1f} yolcu) korundu"
+            )
             wait_clause = (
                 f"ortalama bekleme süresi %{wait_red_pct} ({wait_saved:.2f} dk) azaltıldı."
                 if wait_saved > 0
                 else "ortalama bekleme süresi korundu."
             )
             summary = (
-                f"DİNAMİK ÇİZELGELEME: Kalkış dakikaları pik dalgaya kaydırılarak en yoğun araç "
-                f"doluluğu {fixed_eval['max_bus_load']:.1f} -> {dyn_eval['max_bus_load']:.1f} yolcuya "
-                f"düşürüldü, {wait_clause}"
+                f"DİNAMİK ÇİZELGELEME: Kalkış dakikaları pik dalgaya kaydırılarak "
+                f"{load_clause}, {wait_clause}"
             )
 
         return DynamicScheduleResult(
@@ -412,6 +422,9 @@ class DynamicHeadwayScheduler:
         peak_minute: float = 18.0,
     ) -> DynamicScheduleResult:
         """`FleetOptimizer.optimize_route_hour` çıktısını doğrudan dakika çizelgesine dönüştürür."""
+        resolved_profile = arrival_profile or (
+            "surge" if opt_result.extra_trips > 0 else None
+        )
         return self.optimize_hour_schedule(
             hat_id=opt_result.hat_id,
             yon=opt_result.yon,
@@ -419,6 +432,6 @@ class DynamicHeadwayScheduler:
             num_trips=opt_result.ai_trips,
             corridor_peak_demand=float(opt_result.peak_onboard_load),
             vehicle_type=opt_result.ai_vehicle_type,
-            arrival_profile=arrival_profile,
+            arrival_profile=resolved_profile,
             peak_minute=peak_minute,
         )

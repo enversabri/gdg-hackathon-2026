@@ -16,6 +16,7 @@ import xgboost as xgb
 
 from .constants import GUN_ADLARI, AY_ADLARI, FEATURE_LABELS
 
+
 # ==============================================================================
 # TREESHAP AÇIKLAYICI SINIFI
 # ==============================================================================
@@ -28,6 +29,13 @@ class DemandExplainer:
     def __init__(self, predictor: Any) -> None:
         self.predictor = predictor
 
+    def _predict_contribs(self, dmat: xgb.DMatrix) -> np.ndarray:
+        """v1 early_stopping ve v2+ incremental ağaç aralıklarını senkronize ederek SHAP döndürür."""
+        booster = self.predictor.model.get_booster()
+        best_iter = booster.attr("best_iteration")
+        iter_range = (0, int(best_iter) + 1) if best_iter is not None else (0, 0)
+        return booster.predict(dmat, pred_contribs=True, iteration_range=iter_range)
+
     def explain_record(self, record: dict[str, Any], top_k: int = 5) -> dict[str, Any]:
         """
         Tek bir senaryo için her özelliğin tahmine yaptığı yolcu katkısını (SHAP) hesaplar.
@@ -39,7 +47,7 @@ class DemandExplainer:
         dmat = xgb.DMatrix(X, enable_categorical=True)
 
         # XGBoost yerel TreeSHAP çıktısı: son sütun baz değer (expected value), öncekiler SHAP
-        contribs = self.predictor.model.get_booster().predict(dmat, pred_contribs=True)[0]
+        contribs = self._predict_contribs(dmat)[0]
         base_value = float(contribs[-1])
         shap_vals = contribs[:-1]
 
@@ -95,7 +103,7 @@ class DemandExplainer:
         X = self.predictor._prepare_dataframe(df_records)
         dmat = xgb.DMatrix(X, enable_categorical=True)
 
-        contribs = self.predictor.model.get_booster().predict(dmat, pred_contribs=True)
+        contribs = self._predict_contribs(dmat)
         shap_matrix = contribs[:, :-1]
         mean_abs = np.mean(np.abs(shap_matrix), axis=0)
         total_imp = float(np.sum(mean_abs)) or 1.0
@@ -113,7 +121,7 @@ class DemandExplainer:
 
         ranking.sort(key=lambda x: x["mean_abs_shap"], reverse=True)
         return ranking
-        
+
     @staticmethod
     def _format_feature_value(feature: str, value: Any) -> str:
         """Ham özellik değerini Türkçe okunabilir biçime dönüştürür."""

@@ -57,7 +57,10 @@ def _encode_features(
 
     X = df[FEATURES].copy()
     for col in CAT_COLS:
-        X[col] = pd.Categorical(X[col], categories=categories[col])
+        X[col] = pd.Categorical(
+            X[col].astype(str),
+            categories=[str(c) for c in categories[col]],
+        )
     for col in NUM_COLS:
         X[col] = pd.to_numeric(X[col], errors="raise")
     return X
@@ -77,17 +80,14 @@ def _append_learning_log(entry: dict[str, Any]) -> None:
 
 
 def _update_replay_buffer(
-    new_df: pd.DataFrame, max_rows: int = REPLAY_BUFFER_MAX_ROWS
+    new_df: pd.DataFrame,
+    max_rows: int = REPLAY_BUFFER_MAX_ROWS,
+    reset: bool = False,
 ) -> None:
-    """
-    Experience Replay (Deneyim Tekrarı) havuzunu günceller.
-    Eski örneklerin bir kısmını korurken yeni gelen gerçek verileri havuza ekler;
-    böylece model yeni duruma adapte olurken geçmiş mevsim/tatil kurallarını unutmaz.
-    """
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     clean_new = new_df[FEATURES + [TARGET]].copy()
 
-    if REPLAY_BUFFER_PATH.exists():
+    if not reset and REPLAY_BUFFER_PATH.exists():
         old_buf = pd.read_csv(REPLAY_BUFFER_PATH)
         combined = pd.concat([old_buf, clean_new], ignore_index=True)
         if len(combined) > max_rows:
@@ -125,9 +125,9 @@ def train_model(csv_path: str | Path = DEFAULT_CSV_PATH) -> dict[str, Any]:
     X = df[FEATURES].copy()
     y = df[TARGET].astype(float)
 
-    categories: dict[str, list[Any]] = {}
+    categories: dict[str, list[str]] = {}
     for col in CAT_COLS:
-        X[col] = X[col].astype("category")
+        X[col] = X[col].astype(str).astype("category")
         categories[col] = X[col].cat.categories.tolist()
 
     X_train, X_temp, y_train, y_temp = train_test_split(
@@ -190,8 +190,9 @@ def train_model(csv_path: str | Path = DEFAULT_CSV_PATH) -> dict[str, Any]:
     )
 
     train_subset = df.loc[X_train.index, FEATURES + [TARGET]]
-    _update_replay_buffer(train_subset)
+    _update_replay_buffer(train_subset, reset=True)
 
+    LEARNING_LOG_PATH.unlink(missing_ok=True)
     _append_learning_log(
         {
             "timestamp": metadata["last_updated"],
@@ -220,15 +221,6 @@ def incremental_learn(
     """
     Sahadan gelen yeni gözlemleri (gerçekleşen yolcu sayılarını) kullanarak
     mevcut modeli sıfırdan eğitmeden üzerine yeni karar ağaçları ekler.
-
-    Adımlar:
-    1. Ezberleme (overfit) itirazını önlemek için yeni veriyi %80 eğitim /
-       %20 holdout doğrulama olarak ayırır (yeterli satır varsa).
-    2. Mevcut modelin holdout üzerindeki hatasını (Pre-Update MAE) ölçer.
-    3. Experience Replay tamponundan geçmiş örnekler çekerek yeni veriyle harmanlar
-       ve batch boyutundan bağımsız normalize edilmiş `sample_weight` uygular.
-    4. Güncelleme sonrası görmediği %20 holdout hatasını (Post-Update MAE) ve
-       geçmiş hafıza korumasını (Retention MAE) raporlar.
     """
     if not MODEL_PATH.exists() or not META_PATH.exists():
         raise FileNotFoundError(
@@ -289,11 +281,18 @@ def incremental_learn(
     if not replay_df.empty:
         n_replay = min(len(replay_df), replay_sample_size)
         replay_sample = replay_df.sample(n=n_replay, random_state=42)
-        X_replay = _encode_features(replay_sample, categories)
-        y_replay = replay_sample[TARGET].astype(float)
+        X_replay_all = _encode_features(replay_sample, categories)
+        y_replay_all = pd.to_numeric(replay_sample[TARGET], errors="raise").astype(float)
 
-        retention_eval_X = X_replay.iloc[: min(300, len(X_replay))]
-        retention_eval_y = y_replay.iloc[: min(300, len(y_replay))]
+        # Veri sızıntısını önlemek için retention değerlendirmesini ayrı holdout üzerinde yap
+        if len(X_replay_all) >= 20:
+            X_replay, retention_eval_X, y_replay, retention_eval_y = train_test_split(
+                X_replay_all, y_replay_all, test_size=0.20, random_state=42
+            )
+        else:
+            X_replay, y_replay = X_replay_all, y_replay_all
+            retention_eval_X, retention_eval_y = X_replay_all, y_replay_all
+
         retention_before = float(
             mean_absolute_error(
                 retention_eval_y,
@@ -301,11 +300,13 @@ def incremental_learn(
             )
         )
 
-        # Batch boyutundan bağımsız gradyan payı normalizasyonu
-        effective_weight = max(
-            1.0,
-            float(new_data_weight) * (len(X_replay) / max(1, len(X_new_train))) * 0.35,
+        # Batch boyutundan bağımsız gradyan payı normalizasyonu (küçük batch üst sınırı: 30.0)
+        raw_weight = (
+            float(new_data_weight)
+            * (len(X_replay) / max(1, len(X_new_train)))
+            * 0.35
         )
+        effective_weight = min(30.0, max(1.0, raw_weight))
 
         X_train_inc = pd.concat([X_replay, X_new_train], ignore_index=True)
         y_train_inc = pd.concat([y_replay, y_new_train], ignore_index=True)

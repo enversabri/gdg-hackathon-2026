@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 1,
   "features": [
     "durak_id",
     "hat_id",
@@ -68,12 +68,10 @@
     "mae": 2.29,
     "mape": 59.71,
     "r2": 0.7698,
-    "total_trees": 341,
+    "total_trees": 236,
     "train_rows": 70000,
     "val_rows": 15000,
-    "test_rows": 15000,
-    "last_incremental_pre_mae": 13.67,
-    "last_incremental_post_mae": 1.31
+    "test_rows": 15000
   },
-  "last_updated": "2026-12-14T13:07:22"
+  "last_updated": "2026-12-14T16:09:50"
 }

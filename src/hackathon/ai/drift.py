@@ -221,9 +221,15 @@ class DriftGuard:
         batch_elevated_days, dominant_sign = self._count_persistent_days(
             observed_df, residuals
         )
+        if batch_elevated_days == 0:
+            ref_shift = hotspots[0]["mean_shift"] if hotspots else signed_mean_error
+            dominant_sign = 1 if ref_shift >= 0 else -1
 
         # Page-Hinkley değişim noktası güncellemesi
-        excess_error = observed_mae - self.mae_threshold
+        effective_mae = (
+            max(observed_mae, hotspots[0]["mae"]) if hotspots else observed_mae
+        )
+        excess_error = effective_mae - self.mae_threshold
         if excess_error > 0:
             self.page_hinkley_stat = round(self.page_hinkley_stat + excess_error, 3)
         else:

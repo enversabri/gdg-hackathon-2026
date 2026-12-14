@@ -79,7 +79,10 @@ class Predictor:
         df = df[self.features].copy()
 
         for col in self.cat_cols:
-            df[col] = pd.Categorical(df[col], categories=self.categories[col])
+            df[col] = pd.Categorical(
+                df[col].astype(str),
+                categories=[str(c) for c in self.categories[col]],
+            )
 
         for col in self.num_cols:
             df[col] = pd.to_numeric(df[col], errors="raise")

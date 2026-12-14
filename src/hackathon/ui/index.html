@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erzincan Akıllı Ulaşım</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+body{font-family:Roboto,system-ui,sans-serif;color:#111827;background:#F6F7F9}
+/* Kendi görselini koymak için: url('arkaplan.jpg') */
+.hero{background:#4B5563 url("https://ciglikmedyacom.teimg.com/crop/1280x720/ciglikmedya-com/uploads/2026/11/yeni-otobusler.jpg") center/cover}
+.f{width:100%;margin-top:.25rem;border:1px solid #E5E7EB;border-radius:.6rem;padding:.5rem .6rem;background:#fff;font-size:.875rem;color:#111827}
+.f:focus{outline:2px solid #FACC15;border-color:#FACC15}
+main>section{background:#fff;border:1px solid #E5E7EB;border-radius:1.5rem;padding:clamp(1.25rem,4vw,2.5rem);box-shadow:0 12px 32px -16px rgba(17,24,39,.14)}
+main>section .rounded-2xl:not(svg){background:#F9FAFB;border-color:#F3F4F6;transition:box-shadow .25s,transform .25s}
+main>section div.rounded-2xl:hover{box-shadow:0 10px 24px -12px rgba(17,24,39,.18);transform:translateY(-2px)}
+@media (prefers-reduced-motion:no-preference){
+  .js main>section{opacity:0;transform:translateY(16px);transition:opacity .6s,transform .6s}
+  .js main>section.in{opacity:1;transform:none}
+}
+main>section #bos{background:#FFF7ED;border:2px solid #F97316}
+.seat{aspect-ratio:1;border-radius:3px;background:#E5E7EB}
+.seat.on{background:#F97316}
+@keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleY(0)}}
+@keyframes wide{from{transform:scaleX(0)}}
+@keyframes pop{from{opacity:0;transform:scale(0)}}
+@media (prefers-reduced-motion:no-preference){
+  .hero h1{animation:up .9s cubic-bezier(.2,.8,.2,1) both}
+  .hero h1+div{animation:wide .7s .7s both}
+  .js main>section :is(h2,h2+p,h3,h3+p){opacity:0}
+  .js main>section.in :is(h2,h2+p,h3,h3+p){animation:up .7s .2s cubic-bezier(.2,.8,.2,1) both}
+  .js main>section.in :is(h2+p,h3+p){animation-delay:.35s}
+  .js main>section.in .h-36>div:not(.absolute){transform-origin:bottom;animation:grow .9s .3s cubic-bezier(.2,.8,.2,1) both}
+  .js main>section.in .h-2>div{transform-origin:left;animation:wide 1.1s .4s cubic-bezier(.2,.8,.2,1) both}
+  .js main>section .seat{opacity:0}
+  .js main>section.in .seat{animation:pop .3s calc(var(--i)*9ms + .3s) both}
+  .js main>section.in svg{animation:up .8s .2s both}
+}
+.js main>section .arc{stroke-dashoffset:100}
+.js main>section.in .arc{stroke-dashoffset:0;transition:stroke-dashoffset 1.4s .3s cubic-bezier(.2,.8,.2,1)}
+@media (prefers-reduced-motion:reduce){.js main>section .arc{stroke-dashoffset:0}}
+main>section .halka{animation:none!important;border-radius:0;background:none}
+
+dialog.info{border:0;border-radius:1.5rem;padding:0;width:min(42rem,calc(100% - 2rem));max-height:85vh;box-shadow:0 24px 64px -16px rgba(17,24,39,.45);color:#111827}
+dialog.info::backdrop{background:rgba(17,24,39,.55);backdrop-filter:blur(3px)}
+dialog.info[open]{animation:up .35s cubic-bezier(.2,.8,.2,1)}
+.info h4{font-size:1rem;font-weight:500;margin:1.25rem 0 .4rem}
+.info p,.info li{font-size:.9rem;line-height:1.65;color:#4B5563}
+.info ul{list-style:none;padding:0;margin:.4rem 0}
+.info li{padding:.45rem 0 .45rem 1.1rem;border-top:1px solid #F3F4F6;position:relative}
+.info li:before{content:"";position:absolute;left:0;top:1.05rem;width:.45rem;height:.45rem;border-radius:99px;background:#F97316}
+.info li b{color:#111827;font-weight:500}
+.info .chip{display:inline-block;font-size:.75rem;font-weight:500;border-radius:.5rem;background:#FFF7ED;color:#C2410C;padding:.15rem .55rem;margin:0 .35rem .35rem 0}
+.info .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin:1rem 0}
+.info .stat div{background:#F9FAFB;border:1px solid #F3F4F6;border-radius:1rem;padding:.8rem;text-align:center;font-size:.75rem;color:#4B5563}
+.info .stat b{display:block;font-size:1.5rem;color:#EA580C}
+</style>
+</head>
+<body>
+<nav class="fixed top-0 inset-x-0 z-50 bg-gray-900/50 backdrop-blur-md border-b border-white/10 text-white">
+  <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <span class="grid place-items-center w-9 h-9 shrink-0 rounded-xl bg-orange-500"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 18v3M16 18v3M8 14.5h.01M16 14.5h.01"/></svg></span>
+      <span class="leading-tight"><b class="block">Erzincan</b><span class="block text-xs text-gray-200">Akıllı Ulaşım</span></span>
+    </div>
+    <a href="login.html" class="rounded-xl bg-orange-600 hover:bg-orange-700 px-4 py-2 text-sm font-medium whitespace-nowrap">Yönetici Girişi</a>
+  </div>
+</nav>
+
+<section class="hero relative flex flex-col text-white" style="min-height:68svh">
+  <div class="absolute inset-0 bg-gray-900/50"></div>
+  <div class="relative flex-1 flex flex-col items-center justify-center text-center px-4 pt-20 pb-72 lg:pb-32">
+    <h1 class="text-4xl sm:text-6xl font-bold leading-tight">Durakta bekleme,<br>yolunu bil.</h1>
+    <div class="w-12 h-0.5 bg-yellow-400 mt-5"></div>
+  </div>
+</section>
+<div class="relative z-10 -translate-y-1/2 max-w-6xl mx-auto px-4">
+  <form id="analiz" onsubmit="return false" class="bg-white border border-gray-200 border-t-2 border-t-yellow-400 rounded-2xl shadow-lg p-5 flex flex-col lg:flex-row gap-4 lg:items-stretch">
+    <div class="flex-1 grid grid-cols-2 md:grid-cols-5 gap-3 text-xs text-gray-500">
+      <label>Durak<select class="f" name="durak_id"><option value="D01">D01</option><option value="D02">D02</option><option value="D03">D03</option><option value="D04">D04</option><option value="D05">D05</option><option value="D06">D06</option><option value="D07">D07</option><option value="D08">D08</option><option value="D09">D09</option><option value="D10">D10</option><option value="D11">D11</option><option value="D12">D12</option><option value="D13">D13</option><option value="D14">D14</option><option value="D15">D15</option><option value="D16">D16</option><option value="D17">D17</option><option value="D18">D18</option><option value="D19">D19</option><option value="D20">D20</option></select></label>
+      <label>Hat<select class="f" name="hat_id"><option value="14A">14-A</option><option value="14B">14-B</option></select></label>
+      <label>Yön<select class="f" name="yon"><option value="gidis">Kampüse gidiş</option><option value="donus">Merkeze dönüş</option></select></label>
+      <label>Üniversite durumu<select class="f" name="universite_durumu"><option value="normal">Normal</option><option value="sinav">Sınav haftası</option><option value="tatil">Tatil</option></select></label>
+      <label>Saat<select class="f" name="saat"><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option></select></label>
+      <label>Gün<select class="f" name="haftanin_gunu"><option value="0">Pazartesi</option><option value="1">Salı</option><option value="2">Çarşamba</option><option value="3">Perşembe</option><option value="4">Cuma</option><option value="5">Cumartesi</option><option value="6">Pazar</option></select></label>
+      <label>Ay<select class="f" name="ay"><option value="1">Ocak</option><option value="2">Şubat</option><option value="3">Mart</option><option value="4">Nisan</option><option value="5">Mayıs</option><option value="6">Haziran</option><option value="7">Temmuz</option><option value="8">Ağustos</option><option value="9">Eylül</option><option value="10">Ekim</option><option value="11">Kasım</option><option value="12">Aralık</option></select></label>
+      <label>Resmi tatil<select class="f" name="resmi_tatil"><option value="0">Hayır</option><option value="1">Evet</option></select></label>
+      <label>Sıcaklık (°C)<input class="f" type="number" name="sicaklik_c" value="0" min="-30" max="45"></label>
+      <label>Yağış oranı (%)<input class="f" type="number" name="yagis_orani" value="0" min="0" max="100"></label>
+    </div>
+    <button id="go" type="button" class="lg:self-center rounded-xl px-5 py-3 font-medium text-white bg-orange-600 hover:bg-orange-700 whitespace-nowrap">Yoğunluk analiz et</button>
+  </form>
+</div>
+<main class="max-w-5xl mx-auto px-4 pb-20 space-y-8">
+  <section id="live" class="scroll-mt-20">
+    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4"><h2 class="text-2xl sm:text-3xl font-bold">Canlı sefer ve doluluk</h2><span id="info" class="text-sm text-gray-500"></span></div>
+    <div id="tip" role="status" class="rounded-xl border-l-4 border-yellow-400 bg-yellow-50 px-4 py-3 text-sm mb-4"></div>
+    <div id="trips" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+    <h3 class="font-medium mt-8 mb-4">Güzergâh boyunca yoğunluk</h3>
+    <ol id="line" class="flex overflow-x-auto pb-2"></ol>
+  </section>
+  <section class="grid grid-cols-2 md:grid-cols-4 gap-6" aria-label="Öne çıkan rakamlar"><div class="text-center"><div class="relative w-32 h-32 mx-auto"><svg viewBox="0 0 36 36" class="halka w-full h-full -rotate-90" aria-hidden="true"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#F3F4F6" stroke-width="3"/><circle class="arc" cx="18" cy="18" r="15.9" fill="none" stroke="#65A30D" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="37 100"/></svg><div class="absolute inset-0 flex items-center justify-center text-2xl font-bold">%<span data-count="37">37</span></div></div><p class="text-sm text-gray-600 mt-3">Hedeflenen en yüksek yakıt tasarrufu</p></div><div class="text-center"><div class="relative w-32 h-32 mx-auto"><svg viewBox="0 0 36 36" class="halka w-full h-full -rotate-90" aria-hidden="true"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#F3F4F6" stroke-width="3"/><circle class="arc" cx="18" cy="18" r="15.9" fill="none" stroke="#F97316" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="50 100"/></svg><div class="absolute inset-0 flex items-center justify-center text-2xl font-bold"><span data-count="45">45</span></div></div><p class="text-sm text-gray-600 mt-3">kişilik midibüs: sakin saatte yarı kapasite</p></div><div class="text-center"><div class="relative w-32 h-32 mx-auto"><svg viewBox="0 0 36 36" class="halka w-full h-full -rotate-90" aria-hidden="true"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#F3F4F6" stroke-width="3"/><circle class="arc" cx="18" cy="18" r="15.9" fill="none" stroke="#F97316" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="90 100"/></svg><div class="absolute inset-0 flex items-center justify-center text-2xl font-bold">9/10</div></div><p class="text-sm text-gray-600 mt-3">Gün ortası seferinde boş kalabilen koltuk</p></div><div class="text-center"><div class="relative w-32 h-32 mx-auto"><svg viewBox="0 0 36 36" class="halka w-full h-full -rotate-90" aria-hidden="true"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#F3F4F6" stroke-width="3"/><circle class="arc" cx="18" cy="18" r="15.9" fill="none" stroke="#65A30D" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="100 100"/></svg><div class="absolute inset-0 flex items-center justify-center text-2xl font-bold">0</div></div><p class="text-sm text-gray-600 mt-3">Yeni sensör veya donanım yatırımı</p></div></section>
+  <section>
+    <div class="mb-8 max-w-2xl"><h2 class="text-2xl sm:text-3xl font-bold">Boş koltuk da dolu durak da para kaybettirir.</h2><p class="text-gray-600 mt-3">Sabit tarife, sakin saatte bütçeyi boşa harcar; yoğun saatte vatandaşın sabrını tüketir.</p></div>
+    <div class="grid md:grid-cols-3 gap-4">
+      <div class="md:col-span-2 bg-white border border-gray-200 rounded-2xl p-6">
+  <h3 class="font-medium">Talep gün boyu değişir, kapasite değişmez</h3>
+  <p class="text-sm text-gray-600 mt-1">Kesikli çizgi sabit kapasite, sütunlar seçili duraktaki saatlik (07:00–22:00) yolcu talebi.</p>
+  <div id="dayChart" class="relative flex items-end gap-1.5 h-36 mt-6">
+    <div class="flex-1 rounded-t bg-orange-200" style="height:35%"></div>
+    <div class="flex-1 rounded-t bg-orange-500" style="height:95%"></div>
+    <div class="flex-1 rounded-t bg-orange-200" style="height:55%"></div>
+    <div class="flex-1 rounded-t bg-orange-200" style="height:30%"></div>
+    <div class="flex-1 rounded-t bg-orange-200" style="height:25%"></div>
+    <div class="flex-1 rounded-t bg-orange-200" style="height:30%"></div>
+    <div class="flex-1 rounded-t bg-orange-200" style="height:45%"></div>
+    <div class="flex-1 rounded-t bg-orange-200" style="height:40%"></div>
+    <div class="flex-1 rounded-t bg-orange-500" style="height:100%"></div>
+    <div class="flex-1 rounded-t bg-orange-500" style="height:65%"></div>
+    <div class="flex-1 rounded-t bg-orange-200" style="height:30%"></div>
+    <div class="flex-1 rounded-t bg-orange-200" style="height:20%"></div>
+    <div class="absolute inset-x-0 border-t-2 border-dashed border-gray-400" style="bottom:60%"></div>
+  </div>
+  <div class="flex justify-between text-xs text-gray-500 mt-2">
+    <span>Sabah (07:00)</span>
+    <span>Öğle (14:00)</span>
+    <span>Akşam (22:00)</span>
+  </div>
+</div>
+      <div id="bos" class="min-w-0 rounded-2xl p-6">
+        <h3 class="font-medium">Gün ortasında bir sefer</h3>
+        <div class="mt-3"><span class="block text-5xl font-bold text-orange-600 whitespace-nowrap">5–10</span><span class="block text-gray-600">yolcu / 90 kişilik otobüs</span></div>
+        <div class="grid gap-1.5 mt-5" style="grid-template-columns:repeat(15,1fr)" role="img" aria-label="90 kişilik kapasitenin yaklaşık 8’i dolu"><i class="seat on" style="--i:0"></i><i class="seat on" style="--i:1"></i><i class="seat on" style="--i:2"></i><i class="seat on" style="--i:3"></i><i class="seat on" style="--i:4"></i><i class="seat on" style="--i:5"></i><i class="seat on" style="--i:6"></i><i class="seat on" style="--i:7"></i><i class="seat" style="--i:8"></i><i class="seat" style="--i:9"></i><i class="seat" style="--i:10"></i><i class="seat" style="--i:11"></i><i class="seat" style="--i:12"></i><i class="seat" style="--i:13"></i><i class="seat" style="--i:14"></i><i class="seat" style="--i:15"></i><i class="seat" style="--i:16"></i><i class="seat" style="--i:17"></i><i class="seat" style="--i:18"></i><i class="seat" style="--i:19"></i><i class="seat" style="--i:20"></i><i class="seat" style="--i:21"></i><i class="seat" style="--i:22"></i><i class="seat" style="--i:23"></i><i class="seat" style="--i:24"></i><i class="seat" style="--i:25"></i><i class="seat" style="--i:26"></i><i class="seat" style="--i:27"></i><i class="seat" style="--i:28"></i><i class="seat" style="--i:29"></i><i class="seat" style="--i:30"></i><i class="seat" style="--i:31"></i><i class="seat" style="--i:32"></i><i class="seat" style="--i:33"></i><i class="seat" style="--i:34"></i><i class="seat" style="--i:35"></i><i class="seat" style="--i:36"></i><i class="seat" style="--i:37"></i><i class="seat" style="--i:38"></i><i class="seat" style="--i:39"></i><i class="seat" style="--i:40"></i><i class="seat" style="--i:41"></i><i class="seat" style="--i:42"></i><i class="seat" style="--i:43"></i><i class="seat" style="--i:44"></i><i class="seat" style="--i:45"></i><i class="seat" style="--i:46"></i><i class="seat" style="--i:47"></i><i class="seat" style="--i:48"></i><i class="seat" style="--i:49"></i><i class="seat" style="--i:50"></i><i class="seat" style="--i:51"></i><i class="seat" style="--i:52"></i><i class="seat" style="--i:53"></i><i class="seat" style="--i:54"></i><i class="seat" style="--i:55"></i><i class="seat" style="--i:56"></i><i class="seat" style="--i:57"></i><i class="seat" style="--i:58"></i><i class="seat" style="--i:59"></i><i class="seat" style="--i:60"></i><i class="seat" style="--i:61"></i><i class="seat" style="--i:62"></i><i class="seat" style="--i:63"></i><i class="seat" style="--i:64"></i><i class="seat" style="--i:65"></i><i class="seat" style="--i:66"></i><i class="seat" style="--i:67"></i><i class="seat" style="--i:68"></i><i class="seat" style="--i:69"></i><i class="seat" style="--i:70"></i><i class="seat" style="--i:71"></i><i class="seat" style="--i:72"></i><i class="seat" style="--i:73"></i><i class="seat" style="--i:74"></i><i class="seat" style="--i:75"></i><i class="seat" style="--i:76"></i><i class="seat" style="--i:77"></i><i class="seat" style="--i:78"></i><i class="seat" style="--i:79"></i><i class="seat" style="--i:80"></i><i class="seat" style="--i:81"></i><i class="seat" style="--i:82"></i><i class="seat" style="--i:83"></i><i class="seat" style="--i:84"></i><i class="seat" style="--i:85"></i><i class="seat" style="--i:86"></i><i class="seat" style="--i:87"></i><i class="seat" style="--i:88"></i><i class="seat" style="--i:89"></i></div>
+        <p class="text-sm font-medium mt-4">Yaklaşık her 10 yerden 9’u boş gidiyor.</p>
+      </div>
+    </div>
+  </section>
+  <section>
+    <div class="mb-8 max-w-2xl"><h2 class="text-2xl sm:text-3xl font-bold">Daha az yakıt, daha çok sefer.</h2><p class="text-gray-600 mt-3">ROTA AI sakin saatte aracı küçültür, kazanılan bütçeyi vatandaşın en çok ihtiyaç duyduğu saate aktarır.</p></div>
+    <div class="grid md:grid-cols-3 gap-4">
+      <div class="bg-white border border-gray-200 rounded-2xl p-6"><h3 class="font-medium mb-2">Yakıt tasarrufu</h3><div class="text-5xl font-bold text-lime-600 mb-2">%<span data-count="37">37</span></div><p class="text-sm leading-relaxed text-gray-600">Uygun saatlerde midibüsle %37’ye varan tasarruf hedefi.</p><div class="mt-4"><div class="flex justify-between text-xs mb-1.5"><span class="text-gray-500">Standart otobüs</span><span class="font-medium">100</span></div><div class="h-2 rounded-full bg-gray-100"><div class="h-2 rounded-full bg-gray-300" style="width:100%"></div></div></div><div class="mt-4"><div class="flex justify-between text-xs mb-1.5"><span class="text-gray-500">Midibüs</span><span class="font-medium">63</span></div><div class="h-2 rounded-full bg-gray-100"><div class="h-2 rounded-full bg-lime-600" style="width:63%"></div></div></div></div>
+      <div class="bg-white border border-gray-200 rounded-2xl p-6"><h3 class="font-medium mb-2">Ek yatırımsız rahatlık</h3><p class="text-sm leading-relaxed text-gray-600">Kalkış dakikaları kalabalığa göre ayarlanır; aynı filo daha çok işe yarar.</p></div>
+      <div class="bg-white border border-gray-200 rounded-2xl p-6"><h3 class="font-medium mb-2">Hızlı geri dönüş</h3><p class="text-sm leading-relaxed text-gray-600">Mevcut bilet ve araç takip verisiyle başlar. Tasarrufun aboneliği ilk aydan karşılaması hedeflenir.</p></div>
+    </div>
+  </section>
+  <section class="grid md:grid-cols-2 gap-8 items-center">
+    <div><svg viewBox="0 0 320 170" class="w-full rounded-2xl bg-orange-50" role="img" aria-label="Otobüsü zamanında gelen iki mutlu yolcu"><rect x="150" y="55" width="150" height="80" rx="14" fill="#F97316"/><g fill="#fff"><rect x="162" y="68" width="30" height="28" rx="5"/><rect x="200" y="68" width="30" height="28" rx="5"/><rect x="238" y="68" width="22" height="54" rx="4"/><rect x="268" y="68" width="22" height="28" rx="5"/></g><g fill="#111827"><circle cx="182" cy="137" r="11"/><circle cx="270" cy="137" r="11"/></g><circle cx="50" cy="92" r="11" fill="#FCD9B6"/><rect x="37" y="105" width="26" height="40" rx="12" fill="#65A30D"/><path d="M45 93q5 6 10 0" fill="none" stroke="#111827" stroke-width="1.5" stroke-linecap="round"/><circle cx="92" cy="92" r="11" fill="#FCD9B6"/><rect x="79" y="105" width="26" height="40" rx="12" fill="#4B5563"/><path d="M87 93q5 6 10 0" fill="none" stroke="#111827" stroke-width="1.5" stroke-linecap="round"/><path d="M16 147h288" stroke="#9CA3AF" stroke-width="2"/></svg></div>
+    <div><div class="mb-8 max-w-2xl"><h2 class="text-2xl sm:text-3xl font-bold">Durakta bekleyen değil, yetişen vatandaş.</h2><p class="text-gray-600 mt-3">Ders çıkışında, mesai saatinde ve karlı sabahta sefer ihtiyaca göre planlanır. Daha kısa bekleyiş, daha ferah yolculuk, daha az şikâyet hedefler.</p></div></div>
+    <div class="md:order-4"><svg viewBox="0 0 320 170" class="w-full rounded-2xl bg-orange-50" role="img" aria-label="Telefonundan boş seferi seçen gülümseyen yolcu"><rect x="190" y="28" width="70" height="115" rx="12" fill="#fff" stroke="#111827" stroke-width="3"/><g fill="#65A30D"><rect x="202" y="50" width="46" height="10" rx="5"/></g><g fill="#E5E7EB"><rect x="202" y="70" width="46" height="10" rx="5"/><rect x="202" y="90" width="30" height="10" rx="5"/></g><circle cx="115" cy="92" r="11" fill="#FCD9B6"/><rect x="102" y="105" width="26" height="40" rx="12" fill="#F97316"/><path d="M110 93q5 6 10 0" fill="none" stroke="#111827" stroke-width="1.5" stroke-linecap="round"/><path d="M16 147h288" stroke="#9CA3AF" stroke-width="2"/></svg></div>
+    <div class="md:order-3"><div class="mb-8 max-w-2xl"><h2 class="text-2xl sm:text-3xl font-bold">Binmeden önce bilmek güven verir.</h2><p class="text-gray-600 mt-3">Yolcu otobüsün doluluğunu ve en rahat saati telefonundan görür, gününü buna göre kurar.</p></div></div>
+  </section>
+  <section>
+    <div class="mb-8 max-w-2xl"><h2 class="text-2xl sm:text-3xl font-bold">Belediye için tasarruf, yatırımcı için tekrarlayan gelir.</h2><p class="text-gray-600 mt-3">Aylık abonelik modeli, her yeni hat ve araçla büyür.</p></div>
+    <div class="grid md:grid-cols-3 gap-4">
+      <div class="bg-white border border-gray-200 rounded-2xl p-6"><h3 class="font-medium mb-2">Gelir</h3><p class="text-sm leading-relaxed text-gray-600">Hat ve araç sayısına göre aylık abonelik.</p></div>
+      <div class="bg-white border border-gray-200 rounded-2xl p-6"><h3 class="font-medium mb-2">Pazar</h3><p class="text-sm leading-relaxed text-gray-600">Türkiye’deki il belediyeleri ve özel halk otobüsü kooperatifleri.</p></div>
+      <div class="bg-white border border-gray-200 rounded-2xl p-6"><h3 class="font-medium mb-2">Başlangıç</h3><p class="text-sm leading-relaxed text-gray-600">Erzincan 14-A ve 14-B üniversite–merkez pilot hatları.</p></div>
+    </div>
+  </section>
+</main>
+<footer class="bg-gray-900 text-gray-300 text-sm">
+  <div class="max-w-5xl mx-auto px-4 py-14 grid grid-cols-2 md:grid-cols-6 gap-8">
+    <div class="col-span-2">
+      <div class="text-lg font-bold text-white">Erzincan Akıllı Ulaşım</div>
+      <div class="w-10 h-0.5 bg-yellow-400 my-3"></div>
+      <p class="leading-relaxed">ROTA AI ile doğru otobüs, doğru saatte. Belediyeye tasarruf, yolcuya rahatlık.</p>
+      <p class="mt-4 leading-relaxed">info@example.com<br>+90 000 000 00 00<br>Erzincan, Türkiye</p>
+    </div>
+    <nav aria-label="Hakkımızda"><h3 class="font-medium text-white mb-4">Hakkımızda</h3><ul class="space-y-2.5"><li><a href="#biz" data-k="biz" class="hover:text-yellow-400">Biz kimiz</a></li><li><a href="#vizyon" data-k="vizyon" class="hover:text-yellow-400">Vizyonumuz</a></li><li><a href="#ekip" data-k="ekip" class="hover:text-yellow-400">Ekibimiz</a></li><li><a href="#kariyer" data-k="kariyer" class="hover:text-yellow-400">Kariyer</a></li></ul></nav>
+    <nav aria-label="Çözümler"><h3 class="font-medium text-white mb-4">Çözümler</h3><ul class="space-y-2.5"><li><a href="#talep" data-k="talep" class="hover:text-yellow-400">Talep tahmini</a></li><li><a href="#sefer" data-k="sefer" class="hover:text-yellow-400">Sefer planlama</a></li><li><a href="#filo" data-k="filo" class="hover:text-yellow-400">Filo yönetimi</a></li><li><a href="#yolcu" data-k="yolcu" class="hover:text-yellow-400">Yolcu bilgilendirme</a></li></ul></nav>
+    <nav aria-label="Kaynaklar"><h3 class="font-medium text-white mb-4">Kaynaklar</h3><ul class="space-y-2.5"><li><a href="#pilot" data-k="pilot" class="hover:text-yellow-400">Pilot hatlar</a></li><li><a href="#sss" data-k="sss" class="hover:text-yellow-400">Sık sorulanlar</a></li><li><a href="#basin" data-k="basin" class="hover:text-yellow-400">Basın</a></li><li><a href="#yatirim" data-k="yatirim" class="hover:text-yellow-400">Yatırımcı ilişkileri</a></li></ul></nav>
+    <nav aria-label="İletişim"><h3 class="font-medium text-white mb-4">İletişim</h3><ul class="space-y-2.5"><li><a href="#demo" data-k="demo" class="hover:text-yellow-400">Demo isteyin</a></li><li><a href="#destek" data-k="destek" class="hover:text-yellow-400">Destek</a></li><li><a href="https://www.linkedin.com/" target="_blank" rel="noopener" class="hover:text-yellow-400">LinkedIn</a></li><li><a href="https://www.instagram.com/" target="_blank" rel="noopener" class="hover:text-yellow-400">Instagram</a></li></ul></nav>
+  </div>
+  <div class="border-t border-gray-700">
+    <div class="max-w-5xl mx-auto px-4 py-5 flex flex-wrap justify-between gap-3">
+      <span>© 2026 ROTA AI. Tüm hakları saklıdır.</span>
+      <span class="flex gap-5"><a href="#gizlilik" data-k="gizlilik" class="hover:text-yellow-400">Gizlilik</a><a href="#kvkk" data-k="kvkk" class="hover:text-yellow-400">KVKK</a><a href="#kosullar" data-k="kosullar" class="hover:text-yellow-400">Kullanım koşulları</a></span>
+    </div>
+  </div>
+</footer>
+
+<script>
+function count(root){
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  root.querySelectorAll('[data-count]').forEach(el=>{
+    const to=+el.dataset.count, t0=performance.now();
+    const step=t=>{const k=Math.min(1,Math.max(0,(t-t0)/1400));el.textContent=Math.round(to*(1-(1-k)**3));if(k<1)requestAnimationFrame(step)};
+    requestAnimationFrame(step);
+  });
+}
+if('IntersectionObserver' in window){
+  document.documentElement.classList.add('js');
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');count(e.target);io.unobserve(e.target)}}),{rootMargin:'0px 0px -40px'});
+  document.querySelectorAll('main>section').forEach(el=>io.observe(el));
+}
+</script>
+<script>
+// Canlı sefer saatleri, durak adları, güzergâh yoğunluğu ve saatlik talep profili backend'den gelir
+(()=>{
+  const F=document.getElementById('analiz'), el=id=>document.getElementById(id);
+  F.saat.value='8';
+  const level=o=>o>=100?['KAPASİTE AŞIMI','#DC2626']:o>=85?['KRİTİK YOĞUN','#DC2626']:o>=55?['DENGELİ','#C2410C']:['RAHAT','#4D7C0F'];
+  const API=location.protocol==='file:'?'http://localhost:8000':'';
+
+  let routesMeta={
+    '14A':{
+      gidis:['D20','D19','D18','D17','D16','D15','D08','D07','D14','D13','D02','D01'].map(id=>({id,name:id})),
+      donus:['D01','D02','D13','D14','D07','D08','D15','D16','D17','D18','D19','D20'].map(id=>({id,name:id}))
+    },
+    '14B':{
+      gidis:['D12','D11','D10','D09','D07','D06','D05','D04','D03','D02','D01'].map(id=>({id,name:id})),
+      donus:['D01','D02','D03','D04','D05','D06','D07','D09','D10','D11','D12'].map(id=>({id,name:id}))
+    }
+  };
+
+  function syncStopOptions(preserveSelected=true){
+    const list=(routesMeta[F.hat_id.value]?.[F.yon.value])||[];
+    const prev=F.durak_id.value;
+    F.durak_id.innerHTML=list.map(s=>`<option value="${s.id}">${s.id}${s.name&&s.name!==s.id?' · '+s.name:''}</option>`).join('');
+    if(preserveSelected && list.some(s=>s.id===prev)){
+      F.durak_id.value=prev;
+    }else if(list.some(s=>s.id==='D08')){
+      F.durak_id.value='D08';
+    }else if(list.some(s=>s.id==='D09')){
+      F.durak_id.value='D09';
+    }
+  }
+
+  let seq=0;
+  async function run(){
+    const mine=++seq;
+    const h=+F.saat.value;
+    const payload={
+      durak_id:F.durak_id.value,
+      hat_id:F.hat_id.value,
+      yon:F.yon.value,
+      universite_durumu:F.universite_durumu.value,
+      saat:h,
+      haftanin_gunu:+F.haftanin_gunu.value,
+      ay:+F.ay.value,
+      resmi_tatil:+F.resmi_tatil.value,
+      sicaklik_c:+F.sicaklik_c.value,
+      yagis_orani:+F.yagis_orani.value
+    };
+
+    try{
+      const r=await fetch(API+'/api/predict',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        signal:AbortSignal.timeout(5000),
+        body:JSON.stringify(payload)
+      });
+      if(!r.ok) return;
+      const j=await r.json();
+      if(mine!==seq) return;
+
+      el('info').textContent=`${F.hat_id.value} · ${j.selected_stop_id} (${j.selected_stop_name}) · ${j.data_points.toLocaleString('tr')} gerçek kayıtla eğitilmiş model`;
+      el('tip').innerHTML=`<b>AI Önerisi:</b> ${j.tip}`;
+
+      el('trips').innerHTML=j.trips.map(tr=>{
+        const [n,c]=level(tr.occ);
+        return `<div class="rounded-2xl border p-4">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-2xl font-bold">${tr.time}</span>
+            ${tr.extra?'<span class="text-xs font-medium rounded-md bg-orange-100 text-orange-800 px-2 py-0.5">+Ek sefer</span>':''}
+          </div>
+          <div class="text-xs text-gray-500 mt-0.5">${tr.vehicle}</div>
+          <div class="text-xs font-bold mt-2" style="color:${c}">${n}</div>
+          <div class="flex items-center gap-2 mt-2">
+            <div class="flex-1 h-2 rounded-full bg-gray-200"><div class="h-2 rounded-full" style="width:${Math.min(tr.occ,100)}%;background:${c}"></div></div>
+            <span class="text-sm font-medium">%${tr.occ}</span>
+          </div>
+        </div>`;
+      }).join('');
+
+      el('line').innerHTML=j.stop_breakdown.map((d,i,a)=>{
+        const [n,c]=level(d.occ);
+        return `<li class="relative min-w-[5.2rem] flex-1 text-center text-xs px-1" title="${d.name} · ${n}">
+          ${i<a.length-1?'<span class="absolute top-[7px] left-1/2 w-full h-0.5 bg-gray-200"></span>':''}
+          <span class="relative inline-block w-4 h-4 rounded-full border-4 border-white" style="background:${c};box-shadow:0 0 0 1px ${c}"></span>
+          <div class="font-bold mt-1">${d.id}</div>
+          <div class="text-[11px] text-gray-500 truncate">${d.name}</div>
+          <div class="font-medium" style="color:${c}">%${d.occ}</div>
+        </li>`;
+      }).join('');
+
+      const dayChart=el('dayChart');
+      if(dayChart && Array.isArray(j.hourly_demand) && j.hourly_demand.length){
+        const maxVal=Math.max(1,...j.hourly_demand.map(x=>x.tahmini_yolcu));
+        dayChart.innerHTML=j.hourly_demand.map(x=>{
+          const pct=Math.max(8,Math.round((x.tahmini_yolcu/maxVal)*95));
+          const active=x.saat===h;
+          const high=x.tahmini_yolcu>=maxVal*0.75;
+          return `<div class="flex-1 rounded-t transition-all ${active?'bg-gray-900':high?'bg-orange-500':'bg-orange-200'}" style="height:${pct}%" title="${String(x.saat).padStart(2,'0')}:00 → ${x.tahmini_yolcu} yolcu"></div>`;
+        }).join('')+'<div class="absolute inset-x-0 border-t-2 border-dashed border-gray-400" style="bottom:60%"></div>';
+      }
+    }catch(_){
+      el('info').textContent='Sunucuya bağlanılamadı (uvicorn çalışıyor mu?)';
+    }
+  }
+
+  F.hat_id.addEventListener('change',()=>{syncStopOptions(false);run();});
+  F.yon.addEventListener('change',()=>{syncStopOptions(false);run();});
+  F.addEventListener('change',e=>{if(e.target!==F.hat_id && e.target!==F.yon) run();});
+  el('go').onclick=()=>{run().then(()=>el('live').scrollIntoView({behavior:'smooth'}))};
+
+  fetch(API+'/api/routes-meta').then(r=>r.ok?r.json():null).then(m=>{
+    if(m) routesMeta=m;
+    syncStopOptions(false);
+    run();
+  }).catch(()=>{syncStopOptions(false);run();});
+})();
+</script>
+<dialog id="dlg" class="info" aria-labelledby="dt">
+  <div class="flex items-start justify-between gap-4 px-6 sm:px-8 pt-6 border-t-2 border-yellow-400 rounded-t-3xl">
+    <div><h3 id="dt" class="text-2xl font-bold"></h3><div class="w-10 h-0.5 bg-yellow-400 mt-3"></div></div>
+    <button type="button" id="dx" class="shrink-0 rounded-xl border border-gray-200 hover:border-orange-500 px-3 py-1.5 text-sm" aria-label="Kapat">Kapat ✕</button>
+  </div>
+  <div id="db" class="px-6 sm:px-8 pb-8 pt-2 overflow-y-auto" style="max-height:calc(85vh - 6rem)"></div>
+</dialog>
+<script>
+(()=>{
+const L=a=>'<ul>'+a.map(x=>'<li>'+x+'</li>').join('')+'</ul>';
+const S=a=>'<div class="stat">'+a.map(x=>'<div><b>'+x[0]+'</b>'+x[1]+'</div>').join('')+'</div>';
+const Q=(q,a)=>'<h4>'+q+'</h4><p>'+a+'</p>';
+const mail='<a class="text-orange-600 underline" href="mailto:info@example.com">info@example.com</a>';
+const legal='<p class="mt-3 text-xs">Bu metin özet bilgidir; yayına almadan önce hukuki gözden geçirme önerilir.</p>';
+const C={
+biz:['Biz kimiz','<p>Erzincan Akıllı Ulaşım, ROTA AI ile şehir içi otobüs seferlerini yolcu yoğunluğuna göre planlayan bir ulaşım yazılımıdır. Sabit tarife yerine; saat, gün, hava durumu ve üniversite takvimine bakarak sefer kararı önerir.</p>'+S([['2','pilot hat'],['20','durak'],['0 ₺','donanım yatırımı']])+Q('Ne yapıyoruz?','Mevcut bilet ve araç takip verisini kullanıp hangi durağın ne zaman dolacağını tahmin ediyoruz. Sakin saatte aracı küçültüyor, yoğun saatte ek sefer öneriyoruz.')+Q('Kimin için?','Belediyeler ve özel halk otobüsü kooperatifleri için tasarruf, yolcular için daha kısa bekleyiş ve daha rahat yolculuk.')],
+vizyon:['Vizyonumuz','<p>Türkiye’nin her ölçekten şehrinde toplu taşımanın tahmine dayalı, verimli ve güvenilir olması.</p>'+L(['<b>Yolcu önce:</b> Durakta bekleyen değil, otobüse yetişen vatandaş.','<b>Bütçe dostu:</b> Boş koltuk taşımayan, kazandığını yoğun saate aktaran filo.','<b>Ek yatırımsız:</b> Yeni sensör ya da donanım gerektirmeden başlayan çözüm.','<b>Şeffaf yapay zekâ:</b> Her kararın nedeni (TreeSHAP) yönetici panelinde görülebilir.','<b>Yerel ölçek:</b> Erzincan’da kanıtlanıp diğer illere taşınan model.'])],
+ekip:['Ekibimiz','<p>Veri bilimi, yazılım ve ulaşım planlama alanlarından küçük ve çevik bir ekip olarak çalışıyoruz.</p>'+L(['<b>Veri ve yapay zekâ:</b> Talep tahmini ve sefer optimizasyonu modelleri.','<b>Yazılım:</b> Yolcu uygulaması, yönetici paneli ve API altyapısı.','<b>Ulaşım planlama:</b> Hat, durak ve filo kurgusu; belediye ve kooperatif iletişimi.','<b>Saha:</b> Pilot hatlarda sürücü ve yöneticilerle geri bildirim döngüsü.'])+'<p class="mt-3">Ekibe katılmak için <b>Kariyer</b> bölümüne göz atın.</p>'],
+kariyer:['Kariyer','<p>Şehirleri daha akıcı hâle getirmek isteyen, merak eden ve üretmeyi seven arkadaşlar arıyoruz.</p><h4>Açık alanlar</h4><span class="chip">Veri bilimci</span><span class="chip">Backend geliştirici</span><span class="chip">Frontend geliştirici</span><span class="chip">Ulaşım planlama uzmanı</span><span class="chip">Saha operasyon</span>'+Q('Staj ve proje','Üniversite öğrencileri için pilot hatlarda gerçek veriyle çalışma fırsatı sunuyoruz.')+'<p class="mt-3">Özgeçmişinizi '+mail+' adresine gönderebilirsiniz.</p>'],
+talep:['Talep tahmini','<p>Model; saat, haftanın günü, ay, resmi tatil, sıcaklık, yağış ve üniversite durumunu (normal, sınav, tatil) birlikte değerlendirerek her durak için doluluğu öngörür.</p>'+L(['<b>20 durak:</b> Güzergâh boyunca durak bazlı yoğunluk.','<b>Darboğaz tespiti:</b> Kapasitenin aşılacağı durak önceden görülür.','<b>Açıklanabilirlik:</b> TreeSHAP ile yoğunluğun nedeni yolcu cinsinden gösterilir.','<b>Senaryo:</b> Sınav haftası, kar ya da tatil için “ya olursa” analizi.'])],
+sefer:['Sefer planlama','<p>Sabit 15 dakikalık tarife yerine kalkış dakikaları kalabalığa göre ayarlanır.</p>'+L(['<b>Dinamik kalkış:</b> Yoğun saatte seferler sıklaştırılır, sakin saatte seyreltilir.','<b>Ek sefer önerisi:</b> Yolcuya daha rahat bir alternatif sunulur.','<b>Bekleme kazancı:</b> Ortalama bekleme süresi sabit tarife ile kıyaslanır.','<b>Bütçe aktarımı:</b> Sakin saatte kazanılan kaynak en çok ihtiyaç duyulan saate kaydırılır.'])],
+filo:['Filo yönetimi','<p>Doğru aracı doğru saate atamak, yakıt tasarrufunun anahtarıdır.</p>'+S([['%37','hedeflenen yakıt tasarrufu'],['45','kişilik midibüs'],['90','kişilik standart otobüs']])+L(['<b>Araç tipi seçimi:</b> Sakin saatte midibüs, yoğun saatte standart otobüs.','<b>Araç kayıtları:</b> Plaka, sürücü, kilometre, yakıt seviyesi ve sonraki bakım tarihi.','<b>Durum takibi:</b> Seferde, beklemede ve bakımda araçlar tek ekranda.','<b>Tasarruf raporu:</b> Günlük ve aylık litre ile ₺ cinsinden kazanç.'])],
+yolcu:['Yolcu bilgilendirme','<p>Yolcu binmeden önce otobüsün doluluğunu ve en rahat saati görür.</p>'+L(['<b>Canlı doluluk:</b> Her sefer için yüzde ve durum etiketi (Rahat, Dengeli, Kritik yoğun).','<b>Güzergâh görünümü:</b> Seçilen duraktan hat sonuna kadar yoğunluk.','<b>Ek sefer bildirimi:</b> Kalabalık seferin yerine daha rahat seçenek önerilir.','<b>Telefondan erişim:</b> Uygulama indirmeden tarayıcıda çalışır.'])],
+pilot:['Pilot hatlar','<p>Başlangıç noktamız Erzincan’ın üniversite–merkez hatlarıdır.</p>'+L(['<b>14-A:</b> Merkez ile kampüs arası, 20 duraklı güzergâh.','<b>14-B:</b> Üniversite–merkez ikinci hat, farklı araç tipleriyle.','<b>Yön:</b> Kampüse gidiş ve merkeze dönüş ayrı analiz edilir.','<b>Zaman aralığı:</b> 07:00–22:00 arası saatlik tahmin.'])+'<p class="mt-3">Gösterilen veriler örnek niteliğindedir; gerçek veriyle model kalibre edilir.</p>'],
+sss:['Sık sorulanlar',Q('Ek donanım gerekiyor mu?','Hayır. Mevcut bilet ve araç takip verisiyle başlıyoruz; yeni sensör kurulumu yok.')+Q('Tahminler ne kadar doğru?','Pilot dönemde gerçek yolcu sayımlarıyla karşılaştırılır ve model sürekli güncellenir. Şu an gösterilenler örnek veridir.')+Q('Fiyatlandırma nasıl?','Hat ve araç sayısına göre aylık abonelik. Hedefimiz, tasarrufun aboneliği ilk aydan karşılamasıdır.')+Q('Yöneticiler ne görür?','Yönetici paneli; darboğaz, çizelge, araç durumu ve tasarruf raporunu içerir.')+Q('Yağış ve soğuk hesaba katılıyor mu?','Evet. Sıcaklık ve yağış oranı tahmin modelinin girdileridir.')],
+basin:['Basın','<p>Basın ve medya talepleri için '+mail+' adresine yazabilirsiniz.</p>'+L(['<b>Tek cümleyle:</b> ROTA AI, otobüs seferlerini yolcu yoğunluğuna göre planlayan bir ulaşım yazılımıdır.','<b>Pilot:</b> Erzincan 14-A ve 14-B hatları.','<b>Hedef:</b> %37’ye varan yakıt tasarrufu ve daha kısa bekleyiş.','<b>Materyaller:</b> Logo, ekran görüntüleri ve kısa tanıtım metni talep üzerine paylaşılır.'])],
+yatirim:['Yatırımcı ilişkileri','<p>Belediye için tasarruf, yatırımcı için tekrarlayan gelir.</p>'+L(['<b>Gelir modeli:</b> Hat ve araç sayısına göre aylık abonelik.','<b>Pazar:</b> Türkiye’deki il belediyeleri ve özel halk otobüsü kooperatifleri.','<b>Büyüme:</b> Her yeni hat ve araçla gelir artar.','<b>Giriş maliyeti:</b> Donanım yatırımı gerektirmediği için hızlı devreye alım.','<b>İlk adım:</b> Erzincan pilot hatları.'])+'<p class="mt-3">Sunum ve görüşme için '+mail+'.</p>'],
+demo:['Demo isteyin','<p>Belediyeniz ya da kooperatifiniz için 30 dakikalık canlı demo planlayalım.</p><form id="df" class="grid gap-3 mt-4 text-xs text-gray-500"><label>Ad soyad<input class="f" required></label><label>Kurum<input class="f" required></label><label>E-posta<input class="f" type="email" required></label><label>Notunuz<textarea class="f" rows="3"></textarea></label><button class="rounded-xl px-5 py-3 font-medium text-white bg-orange-600 hover:bg-orange-700 text-sm">Demo talebi gönder</button></form><p id="dok" class="hidden text-sm font-medium text-lime-700 mt-3">Teşekkürler! Talebiniz alındı, en kısa sürede dönüş yapacağız.</p>'],
+destek:['Destek','<p>Yardıma mı ihtiyacınız var?</p>'+L(['<b>E-posta:</b> '+mail,'<b>Telefon:</b> +90 000 000 00 00 (hafta içi 09:00–18:00)','<b>Yönetici girişi:</b> Sorun yaşarsanız kurum yöneticinizle ya da bizimle iletişime geçin.','<b>Hata bildirimi:</b> Ekran görüntüsü ve saat bilgisiyle yazmanız çözümü hızlandırır.'])],
+gizlilik:['Gizlilik','<p>Yolcuların kişisel kimliğiyle değil, toplu yoğunluk verisiyle çalışırız.</p>'+L(['Tahminler durak ve saat bazlı toplu sayımlara dayanır.','Verileri yalnızca hizmeti sunmak ve iyileştirmek için kullanırız.','Verileri izinsiz üçüncü taraflarla paylaşmayız.','Talepleriniz için '+mail+' adresine yazabilirsiniz.'])+legal],
+kvkk:['KVKK','<p>6698 sayılı Kişisel Verilerin Korunması Kanunu kapsamında aydınlatma özeti:</p>'+L(['<b>Veri sorumlusu:</b> ROTA AI.','<b>Amaç:</b> Talep tahmini, sefer planlama ve destek hizmetleri.','<b>Hukuki sebep:</b> Hizmetin sunulması ve meşru menfaat.','<b>Haklarınız:</b> Bilgi talep etme, düzeltme, silme ve itiraz hakkı.','<b>Başvuru:</b> '+mail])+legal],
+kosullar:['Kullanım koşulları','<p>Bu siteyi ve panelleri kullanarak aşağıdaki koşulları kabul etmiş olursunuz.</p>'+L(['Gösterilen yoğunluk değerleri tahmindir ve örnek veri içerebilir.','Yönetici paneline yalnızca yetkili kişiler erişebilir.','Hizmetin kötüye kullanımı ve yetkisiz veri erişimi yasaktır.','İçeriği ve yazılımı izinsiz çoğaltmak yasaktır.','Koşullar güncellenebilir; güncel sürüm bu sayfada yayımlanır.'])+legal]
+};
+const d=document.getElementById('dlg');
+const open=k=>{const c=C[k];if(!c)return;document.getElementById('dt').textContent=c[0];document.getElementById('db').innerHTML=c[1];
+ const f=document.getElementById('df');if(f)f.onsubmit=e=>{e.preventDefault();f.classList.add('hidden');document.getElementById('dok').classList.remove('hidden')};
+ if(!d.open)d.showModal();document.getElementById('db').scrollTop=0;history.replaceState(null,'','#'+k)};
+document.querySelectorAll('footer [data-k]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();open(a.dataset.k)}));
+const close=()=>{d.close()};
+d.addEventListener('close',()=>history.replaceState(null,'',location.pathname+location.search));
+document.getElementById('dx').onclick=close;
+d.addEventListener('click',e=>{if(e.target===d)close()});
+if(C[location.hash.slice(1)])open(location.hash.slice(1));
+})();
+</script>
+</body>
+</html>
