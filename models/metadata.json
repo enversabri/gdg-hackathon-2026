@@ -1,0 +1,79 @@
+{
+  "version": 2,
+  "features": [
+    "durak_id",
+    "hat_id",
+    "yon",
+    "universite_durumu",
+    "saat",
+    "haftanin_gunu",
+    "ay",
+    "resmi_tatil",
+    "sicaklik_c",
+    "yagis_orani"
+  ],
+  "cat_cols": [
+    "durak_id",
+    "hat_id",
+    "yon",
+    "universite_durumu"
+  ],
+  "num_cols": [
+    "saat",
+    "haftanin_gunu",
+    "ay",
+    "resmi_tatil",
+    "sicaklik_c",
+    "yagis_orani"
+  ],
+  "categories": {
+    "durak_id": [
+      "D01",
+      "D02",
+      "D03",
+      "D04",
+      "D05",
+      "D06",
+      "D07",
+      "D08",
+      "D09",
+      "D10",
+      "D11",
+      "D12",
+      "D13",
+      "D14",
+      "D15",
+      "D16",
+      "D17",
+      "D18",
+      "D19",
+      "D20"
+    ],
+    "hat_id": [
+      "14A",
+      "14B"
+    ],
+    "yon": [
+      "donus",
+      "gidis"
+    ],
+    "universite_durumu": [
+      "normal",
+      "sinav",
+      "tatil"
+    ]
+  },
+  "metrics": {
+    "version": 1,
+    "mae": 2.29,
+    "mape": 59.71,
+    "r2": 0.7698,
+    "total_trees": 341,
+    "train_rows": 70000,
+    "val_rows": 15000,
+    "test_rows": 15000,
+    "last_incremental_pre_mae": 13.67,
+    "last_incremental_post_mae": 1.31
+  },
+  "last_updated": "2026-12-14T13:07:22"
+}

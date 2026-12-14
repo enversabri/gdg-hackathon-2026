@@ -1,0 +1,90 @@
+[
+  {
+    "timestamp": "2026-12-14T12:50:15",
+    "event": "BASE_TRAINING",
+    "version": 1,
+    "new_rows": 100000,
+    "test_mae": 2.29,
+    "r2": 0.7698,
+    "total_trees": 236
+  },
+  {
+    "timestamp": "2026-12-14T12:50:16",
+    "event": "INCREMENTAL_UPDATE",
+    "version": 2,
+    "new_samples_learned": 60,
+    "drift_detected": true,
+    "pre_update_mae": 13.67,
+    "post_update_mae": 13.67,
+    "error_reduction_pct": 0.0,
+    "retention_mae_before": 2.2,
+    "retention_mae_after": 2.2,
+    "total_trees": 321
+  },
+  {
+    "timestamp": "2026-12-14T12:51:14",
+    "event": "BASE_TRAINING",
+    "version": 1,
+    "new_rows": 100000,
+    "test_mae": 2.29,
+    "r2": 0.7698,
+    "total_trees": 236
+  },
+  {
+    "timestamp": "2026-12-14T12:51:14",
+    "event": "INCREMENTAL_UPDATE",
+    "version": 2,
+    "new_samples_learned": 60,
+    "drift_detected": true,
+    "pre_update_mae": 13.67,
+    "post_update_mae": 1.25,
+    "error_reduction_pct": 90.8,
+    "retention_mae_before": 2.27,
+    "retention_mae_after": 1.4,
+    "total_trees": 341
+  },
+  {
+    "timestamp": "2026-12-14T12:53:59",
+    "event": "BASE_TRAINING",
+    "version": 1,
+    "new_rows": 100000,
+    "test_mae": 2.29,
+    "r2": 0.7698,
+    "total_trees": 236
+  },
+  {
+    "timestamp": "2026-12-14T12:54:00",
+    "event": "INCREMENTAL_UPDATE",
+    "version": 2,
+    "new_samples_learned": 60,
+    "drift_detected": true,
+    "pre_update_mae": 13.67,
+    "post_update_mae": 1.33,
+    "error_reduction_pct": 90.2,
+    "retention_mae_before": 2.27,
+    "retention_mae_after": 1.36,
+    "total_trees": 341
+  },
+  {
+    "timestamp": "2026-12-14T13:07:21",
+    "event": "BASE_TRAINING",
+    "version": 1,
+    "new_rows": 100000,
+    "test_mae": 2.29,
+    "r2": 0.7698,
+    "total_trees": 236
+  },
+  {
+    "timestamp": "2026-12-14T13:07:22",
+    "event": "INCREMENTAL_UPDATE",
+    "version": 2,
+    "new_samples_learned": 60,
+    "drift_detected": true,
+    "pre_update_mae": 13.67,
+    "post_update_mae": 1.31,
+    "error_reduction_pct": 90.4,
+    "retention_mae_before": 2.27,
+    "retention_mae_after": 1.36,
+    "total_trees": 341
+  }
+]
