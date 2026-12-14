@@ -32,6 +32,7 @@ Erzincan'ın üniversite–merkez hatları **14-A** ve **14-B** için yolcu yoğ
 ### Yolcu sayfası (`/`)
 - **Otomatik doldurma:** Saat, gün, ay, resmi tatil ve akademik dönem otomatik gelir. Sıcaklık ve yağış, seçilen gün ve saatin hava tahmininden (Open-Meteo) alınır.
 - **Sefer doluluğu:** Seçilen duraktan geçen her seferin tahmini doluluğu: *oturacak yer var*, *ayakta yolculuk*, *çok kalabalık* veya *araç dolu*. Kalabalık bir sefer varsa daha rahat bir sefer önerilir.
+- **Soğuk hava kartı:** Hava 5°C'nin altındayken seçilen sefer için evden en geç ne zaman çıkılması gerektiğini hesaplar; sefer şu anki saate denk geliyorsa canlı geri sayım gösterir. Kapalı durakta erken gelip beklenebileceğini söyler. Açık durakta uzun bekleme olacaksa, aynı otobüsün geçtiği ve zamanında ulaşılabilen bir kapalı durağı önerir. Yürüme süresini kullanıcı girer.
 - **Güzergâh şeridi ve harita:** En kalabalık seferin sonraki duraklardaki doluluğu, renkli bir şerit ve harita üzerinde gösterilir.
 - **Gün boyu yoğunluk:** Seçilen durakta saat saat tahmini biniş; en yoğun ve en sakin saat.
 - **Tahmini etkileyen faktörler:** Saat, durak, hava gibi her etkenin tahmine katkısı (SHAP).
@@ -212,7 +213,7 @@ Giriş bilgileri `src/hackathon/api/config.py` dosyasında sabittir. Demo amaçl
 | GET | `/api/routes` | Hatlar, sıralı duraklar, sefer aralıkları, filo |
 | GET | `/api/stops` | Tüm duraklar |
 | GET | `/api/vehicles` | Araç tipleri (kapasite, koltuk, yakıt) ve motorin fiyatı |
-| GET | `/api/map` | Harita için durak konumları ve güzergâhlar |
+| GET | `/api/map` | Durak konumları, kapalı durak bilgisi, güzergâhlar, durağa varış süreleri ve duraklar arası yürüme süreleri |
 | GET | `/api/context?lat=&lon=` | Saat, takvim, tatil ve 7 günlük saatlik hava tahmini |
 
 ### Giriş
@@ -314,7 +315,9 @@ Her satır: bir tarihte, bir saatte, bir hat ve yön için bir duraktan binen yo
 Eğitim verisiyle aynı sütunlar. `tarih` doldurulursa talep değişimi gün bazında değerlendirilir. Paneldeki **Örnek şablonu indir** bağlantısı hazır bir şablon verir.
 
 ### Durak listesi: `data/duraklar_14ab.csv`
-`durak_id, ad` sütunları zorunludur. Gerçek durak konumları biliniyorsa `enlem` ve `boylam` sütunları eklenebilir; eklenmezse haritada temsili konumlar kullanılır.
+`durak_id, ad` sütunları zorunludur. İsteğe bağlı sütunlar:
+- `enlem`, `boylam`: gerçek durak konumu. Eklenmezse haritada temsili konumlar kullanılır.
+- `kapali_durak`: `true` / `false` (kabinli durak). Eklenmezse temsili bir liste kullanılır (`core/constants.py`, `SHELTERED_STOPS_APPROX`).
 
 ### Akademik takvim (isteğe bağlı): `data/akademik_takvim.csv`
 
@@ -402,7 +405,8 @@ Dosya yoksa temmuz, ağustos ve eylülün ilk yarısı tatil, diğer günler nor
 - **Veri sentetiktir.** Model, generator'daki kuralları öğrenir. Gerçek bilet verisiyle doğrulanmamıştır.
 - **Model başarısı iyimserdir.** Eğitim ve test verisi rastgele bölünür; zamana göre bölmeyle ölçülen başarı daha düşük olabilir.
 - **Gerçek bilet verisi pikte talebi eksik gösterir.** Araç dolduğunda binemeyen yolcu kaydedilmez. Gerçek veriye geçildiğinde bu sansür dikkate alınmalıdır.
-- **Varsayımsal değerler:** 14-A'nın güzergâhı, sefer aralığı ve filosu (12 araç); koltuk sayıları (32 ve 20); ara duraklardaki iniş oranları (%6 ve %16); ortalama hız (18 km/sa); durak konumları (haritada temsili).
+- **Varsayımsal değerler:** 14-A'nın güzergâhı, sefer aralığı ve filosu (12 araç); koltuk sayıları (32 ve 20); ara duraklardaki iniş oranları (%6 ve %16); ortalama hız (18 km/sa); durak konumları ve kapalı durak listesi (temsili).
+- **Varış ve yürüme süreleri yaklaşıktır.** Otobüsün durağa varışı, hat uzunluğu ve ortalama hızdan, durak arası mesafeye göre hesaplanır; trafik dikkate alınmaz. Duraklar arası yürüme süresi kuş uçuşu mesafe × 1,3 ve 80 m/dk ile tahmin edilir.
 - **Araç tipi yön bazında seçilir.** Aynı saatte bir yön için midibüs, diğeri için standart otobüs önerilebilir.
 - **Günlük plan tek hava değeri kullanır.** Tablo, seçili saatin sıcaklık ve yağışını bütün güne uygular.
 - **Güvenlik demo düzeyindedir.** Şifre kodda sabittir; veritabanı SQLite'tır; HTTPS yoktur.
