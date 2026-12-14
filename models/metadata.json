@@ -65,13 +65,13 @@
   },
   "metrics": {
     "version": 1,
-    "mae": 2.29,
-    "mape": 59.71,
-    "r2": 0.7698,
-    "total_trees": 236,
+    "mae": 4.46,
+    "mape": 59.57,
+    "r2": 0.8035,
+    "total_trees": 211,
     "train_rows": 70000,
     "val_rows": 15000,
     "test_rows": 15000
   },
-  "last_updated": "2026-12-14T16:09:50"
+  "last_updated": "2026-12-14T17:48:55"
 }

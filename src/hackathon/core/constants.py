@@ -29,12 +29,14 @@ BUS_SPECS: dict[str, dict[str, Any]] = {
     "midibus": {
         "label": "Midibüs (45 Kişilik)",
         "capacity": 45,
+        "seated": 20,               # Oturma yeri (varsayım: filonuza göre güncelleyin)
         "comfortable_limit": 30,    # Saat içi yığılma dahil güvenli eşik
         "fuel_l_per_100km": 24.0,   # Şehir içi ortalama yakıt tüketimi
     },
     "standard": {
         "label": "Standart Otobüs (90 Kişilik)",
         "capacity": 90,
+        "seated": 32,               # Oturma yeri (varsayım: 12m solo şehir otobüsü)
         "comfortable_limit": 58,    # Pik seferde durakta yolcu bırakmama eşiği
         "fuel_l_per_100km": 38.0,   # 12m solo belediye otobüsü tüketimi
     },

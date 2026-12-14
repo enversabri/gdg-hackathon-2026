@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import xgboost as xgb
 
-from .constants import DRIFT_MAE_THRESHOLD, META_PATH, MODEL_PATH, TARGET
+from .constants import META_PATH, MODEL_PATH, TARGET
 from .drift import DriftGuard
 from .train import incremental_learn
 
@@ -213,10 +213,11 @@ class Predictor:
         actuals = df_obs[TARGET].to_numpy(dtype=float)
         current_mae = float(np.mean(np.abs(actuals - preds)))
 
-        if auto_update_on_drift_only and current_mae < DRIFT_MAE_THRESHOLD:
+        threshold = self.drift_guard.mae_threshold  # modelin olağan hatasına göre ölçekli eşik
+        if auto_update_on_drift_only and current_mae < threshold:
             return {
                 "updated": False,
-                "reason": f"Hata eşik altında (MAE={current_mae:.2f} < {DRIFT_MAE_THRESHOLD}), güncelleme gerekmedi.",
+                "reason": f"Hata eşik altında (MAE={current_mae:.2f} < {threshold:.2f}), güncelleme gerekmedi.",
                 "version": self.version,
                 "observed_mae": round(current_mae, 2),
             }

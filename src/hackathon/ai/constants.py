@@ -25,7 +25,7 @@ STOPS_CSV_PATH = Path("data/duraklar_14ab.csv")
 # ==============================================================================
 # SÜREKLİ ÖĞRENME (CONTINUAL LEARNING) HİPERPARAMETRELERİ
 # ==============================================================================
-DRIFT_MAE_THRESHOLD = 3.5       # Bu hata eşiği aşılırsa "Kavram Kayması (Drift)" alarmı tetiklenir
+DRIFT_MAE_THRESHOLD = 3.5       # Alt sınır; etkin eşik = max(bu değer, 1.5 x modelin test MAE'si)
 REPLAY_BUFFER_MAX_ROWS = 6000   # Geçmişi unutmamak için saklanan deneyim havuzu boyutu
 INCREMENTAL_TREES = 80          # Her yeni öğrenme turunda mevcut beynin üzerine eklenecek ağaç sayısı
 INCREMENTAL_LR = 0.08           # Yeni duruma hızlı uyum sağlamak için artımlı öğrenme hızı

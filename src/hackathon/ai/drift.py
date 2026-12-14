@@ -69,12 +69,12 @@ class DriftGuard:
         if min_persistence_days < 1:
             raise ValueError("min_persistence_days en az 1 olmalıdır.")
 
-        self.mae_threshold = float(mae_threshold)
         self.min_persistence_days = int(min_persistence_days)
         self.min_directional_consistency = float(min_directional_consistency)
         self.baseline_sigma = max(1e-6, float(baseline_sigma))
         self.outlier_mad_cutoff = float(outlier_mad_cutoff)
 
+        self.base_mae_threshold = float(mae_threshold)
         if baseline_mae is not None:
             self.baseline_mae = float(baseline_mae)
         else:
@@ -83,6 +83,19 @@ class DriftGuard:
         self.consecutive_drift_days: int = 0
         self.page_hinkley_stat: float = 0.0
         self._last_drift_sign: int = 0
+
+    # Eşik, modelin kendi olağan hatasına göre ölçeklenir: veri ölçeği büyüdükçe
+    # (ör. saatte yüzlerce yolcu) sabit 3.5 yolcu eşiği her partiyi "sapma" sayardı.
+    DRIFT_TO_BASELINE_RATIO = 1.5
+
+    @property
+    def baseline_mae(self) -> float:
+        return self._baseline_mae
+
+    @baseline_mae.setter
+    def baseline_mae(self, value: float) -> None:
+        self._baseline_mae = float(value)
+        self.mae_threshold = max(self.base_mae_threshold, self.DRIFT_TO_BASELINE_RATIO * self._baseline_mae)
 
     @staticmethod
     def _load_baseline_mae(meta_path: Path) -> float:

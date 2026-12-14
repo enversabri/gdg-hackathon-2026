@@ -265,7 +265,8 @@ def incremental_learn(
     # ADIM 2: Öğrenme Öncesi Hata (Pre-Update MAE — Holdout Üzerinde)
     pre_preds = np.clip(current_model.predict(X_new_eval), 0, None)
     pre_mae = float(mean_absolute_error(y_new_eval, pre_preds))
-    drift_detected = pre_mae >= DRIFT_MAE_THRESHOLD
+    base_mae = float(metadata.get("metrics", {}).get("mae", 0.0))
+    drift_detected = pre_mae >= max(DRIFT_MAE_THRESHOLD, 1.5 * base_mae)
 
     # ADIM 3: Experience Replay Tamponu & Batch Boyutundan Bağımsız Ağırlık
     if REPLAY_BUFFER_PATH.exists():

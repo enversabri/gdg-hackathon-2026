@@ -6,9 +6,11 @@ eğitimde gördüğü kategori listesiyle çalışma anında doğrulanır (bkz. 
 """
 from __future__ import annotations
 
+import datetime as dt
+import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 HatId = Literal["14A", "14B"]
 Yon = Literal["gidis", "donus"]
@@ -48,6 +50,7 @@ class ObservedRecord(DemandRecord):
     yolcu_sayisi: float = Field(ge=0, description="Gerçekleşen yolcu sayısı")
     tarih: str | None = Field(
         None,
+        pattern=r"^\d{4}-\d{2}-\d{2}$",
         description="YYYY-AA-GG. Gönderilirse DriftGuard gün bazında süreklilik analizi yapar.",
         examples=["2026-12-14"],
     )
@@ -190,3 +193,72 @@ class LoginResponse(BaseModel):
     token_type: str = "bearer"
     expires_at: int
     auth_enabled: bool
+
+
+# ==============================================================================
+# FİLO (ARAÇ KAYITLARI)
+# ==============================================================================
+AracDurumu = Literal["seferde", "beklemede", "bakimda"]
+
+
+def _normalize_plate(value: str) -> str:
+    raw = re.sub(r"\s+", "", value.strip().upper())
+    m = re.fullmatch(r"(\d{2})([A-Z]{1,3})(\d{2,4})", raw)
+    if not m:
+        raise ValueError("Plaka biçimi geçersiz. Örnek: 24 ABC 101")
+    return " ".join(m.groups())
+
+
+class VehicleBase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hat_id: HatId
+    arac_tipi: AracTipi
+    durum: AracDurumu = "beklemede"
+    surucu: str | None = Field(None, max_length=80)
+    model_yili: int | None = Field(None, ge=1980, le=2035)
+    kilometre: int | None = Field(None, ge=0, le=5_000_000)
+    yakit_pct: int | None = Field(None, ge=0, le=100)
+    sonraki_bakim: dt.date | None = None
+
+
+class VehicleCreate(VehicleBase):
+    plaka: str = Field(min_length=5, max_length=16, examples=["24 ABC 101"])
+
+    @field_validator("plaka")
+    @classmethod
+    def _plate(cls, v: str) -> str:
+        return _normalize_plate(v)
+
+
+class VehicleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plaka: str | None = Field(None, min_length=5, max_length=16)
+    hat_id: HatId | None = None
+    arac_tipi: AracTipi | None = None
+    durum: AracDurumu | None = None
+    surucu: str | None = Field(None, max_length=80)
+    model_yili: int | None = Field(None, ge=1980, le=2035)
+    kilometre: int | None = Field(None, ge=0, le=5_000_000)
+    yakit_pct: int | None = Field(None, ge=0, le=100)
+    sonraki_bakim: dt.date | None = None
+
+    @field_validator("plaka")
+    @classmethod
+    def _plate(cls, v: str | None) -> str | None:
+        return _normalize_plate(v) if v is not None else None
+
+
+class Vehicle(VehicleBase):
+    id: int
+    plaka: str
+    olusturma: str
+    guncelleme: str
+
+
+# ==============================================================================
+# SAHA GÖZLEMLERİ
+# ==============================================================================
+class RecordObservationsRequest(BaseModel):
+    records: list[ObservedRecord] = Field(min_length=1)

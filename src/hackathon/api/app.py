@@ -42,6 +42,8 @@ from hackathon.core.optimizer import FleetOptimizer
 from hackathon.core.scheduler import DynamicHeadwayScheduler
 
 from .config import settings
+from .context import build_context, load_stops
+from .db import Database, DuplicatePlate
 from .schemas import (
     BatchPredictRequest,
     BatchPredictResponse,
@@ -60,9 +62,13 @@ from .schemas import (
     OptimizeDayRequest,
     OptimizeHourRequest,
     PredictResponse,
+    RecordObservationsRequest,
     ScheduleFromScenarioRequest,
     ScheduleFromScenarioResponse,
     ScheduleHourRequest,
+    Vehicle,
+    VehicleCreate,
+    VehicleUpdate,
 )
 
 
@@ -83,6 +89,10 @@ class ServiceState:
         self.explainer: DemandExplainer | None = None
         self.scheduler = DynamicHeadwayScheduler()
         self.load_error: str | None = None
+        self.db: Database | None = None
+
+    def open_db(self) -> None:
+        self.db = Database(settings.db_path)
 
     def load(self) -> None:
         with self.lock:
@@ -107,6 +117,7 @@ state = ServiceState()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    state.open_db()
     state.load()
     yield
 
@@ -173,6 +184,18 @@ def _bearer(authorization: str | None) -> str | None:
     if authorization and authorization.lower().startswith("bearer "):
         return authorization[7:].strip() or None
     return None
+
+
+def get_db() -> Database:
+    if state.db is None:
+        state.open_db()
+    return state.db  # type: ignore[return-value]
+
+
+def record_observations(predictor: Predictor, records: list[dict[str, Any]], source: str) -> int:
+    """Gözlemleri o anki model tahminiyle birlikte veritabanına yazar (kilit içinde çağrılmalı)."""
+    preds = predictor.predict_batch(records)
+    return get_db().add_observations(records, preds, predictor.version, source)
 
 
 def require_admin(
@@ -293,11 +316,39 @@ def list_routes() -> dict[str, Any]:
     return to_native(out)
 
 
-@system.get("/stops", summary="Tüm duraklar (ID → ad)")
-def list_stops() -> list[dict[str, str]]:
-    names = FleetOptimizer._load_stop_names()
-    all_ids = sorted({s for cfg in ROUTE_CONFIGS.values() for s in cfg["stops_from_campus"]})
-    return [{"durak_id": s, "ad": names.get(s, s)} for s in all_ids]
+@system.get("/stops", summary="Tüm duraklar (ID, ad, geçtiği hatlar, varsa koordinat)")
+def list_stops() -> list[dict[str, Any]]:
+    known = {s for cfg in ROUTE_CONFIGS.values() for s in cfg["stops_from_campus"]}
+    stops = {s["durak_id"]: s for s in load_stops()}
+    out = []
+    for sid in sorted(known):
+        item = stops.get(sid, {"durak_id": sid, "ad": sid, "lat": None, "lon": None})
+        item["hatlar"] = [h for h, cfg in ROUTE_CONFIGS.items() if sid in cfg["stops_from_campus"]]
+        out.append(item)
+    return out
+
+
+@system.get(
+    "/context",
+    summary="Konum ve takvimden tahmin formunu otomatik doldur",
+    description=(
+        "En yakın durak (durak CSV'sinde enlem/boylam varsa), anlık hava (Open-Meteo), "
+        "resmi tatil, akademik takvim ve İstanbul saatine göre saat/gün/ay önerir."
+    ),
+)
+def context(
+    lat: float | None = Query(None, ge=-90, le=90),
+    lon: float | None = Query(None, ge=-180, le=180),
+) -> dict[str, Any]:
+    if (lat is None) != (lon is None):
+        raise HTTPException(status_code=422, detail="lat ve lon birlikte gönderilmelidir.")
+    return build_context(
+        lat,
+        lon,
+        default_location=(settings.default_lat, settings.default_lon),
+        calendar_path=settings.academic_calendar_path,
+        external=settings.external_lookups,
+    )
 
 
 @system.get("/vehicles", summary="Araç tipleri ve yakıt fiyatı")
@@ -524,6 +575,7 @@ def learn_observe(body: ObserveRequest) -> dict[str, Any]:
     records = _records(body.records)
     validate_categories(predictor, records)
     with state.lock:
+        record_observations(predictor, records, "observe")
         result = predictor.observe_and_learn(
             records, auto_update_on_drift_only=body.auto_update_on_drift_only
         )
@@ -545,6 +597,7 @@ def learn_observe_guarded(body: GuardedObserveRequest) -> dict[str, Any]:
     records = _records(body.records)
     validate_categories(predictor, records)
     with state.lock:
+        record_observations(predictor, records, "observe-guarded")
         result = predictor.observe_with_guard(records)
     return to_native(result)
 
@@ -568,6 +621,7 @@ def learn_incremental(body: IncrementalLearnRequest) -> dict[str, Any]:
         kwargs["learning_rate"] = body.learning_rate
 
     with state.lock:
+        record_observations(predictor, records, "incremental")
         report = incremental_learn(pd.DataFrame(records), **kwargs)
         predictor.reload()
     return {"updated": True, **to_native(report)}
@@ -712,6 +766,95 @@ def schedule_occupancy(body: OccupancyRequest) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------
+# SAHA GÖZLEMLERİ & GEÇMİŞ
+# ------------------------------------------------------------------------------
+history_router = APIRouter(
+    prefix=settings.api_prefix,
+    tags=["Saha Gözlemleri"],
+    dependencies=[Depends(require_admin)],
+)
+
+
+@history_router.post(
+    "/observations",
+    response_model=MessageResponse,
+    summary="Saha gözlemlerini kaydet (modeli güncellemeden)",
+)
+def add_observations(body: RecordObservationsRequest) -> MessageResponse:
+    predictor = get_predictor()
+    check_batch_size(len(body.records))
+    records = _records(body.records)
+    validate_categories(predictor, records)
+    with state.lock:
+        n = record_observations(predictor, records, "kayit")
+    return MessageResponse(message=f"{n} gözlem kaydedildi.", data={"saved": n})
+
+
+@history_router.get("/history/daily", summary="Günlük gözlenen ve tahmin edilen yolcu özeti")
+def history_daily(
+    days: int = Query(14, ge=1, le=365),
+    hat_id: str | None = Query(None, pattern="^(14A|14B)$"),
+) -> dict[str, Any]:
+    db = get_db()
+    return {
+        "total_observations": db.observation_count(),
+        "days": db.daily_history(days=days, hat_id=hat_id),
+    }
+
+
+# ------------------------------------------------------------------------------
+# FİLO (ARAÇ KAYITLARI — SQLite)
+# ------------------------------------------------------------------------------
+fleet_router = APIRouter(
+    prefix=f"{settings.api_prefix}/fleet",
+    tags=["Filo"],
+    dependencies=[Depends(require_admin)],
+)
+
+
+@fleet_router.get("", response_model=list[Vehicle], summary="Araçları listele")
+def fleet_list(
+    hat_id: str | None = Query(None, pattern="^(14A|14B)$"),
+    durum: str | None = Query(None, pattern="^(seferde|beklemede|bakimda)$"),
+) -> list[dict[str, Any]]:
+    return get_db().list_vehicles(hat_id=hat_id, durum=durum)
+
+
+@fleet_router.post("", response_model=Vehicle, status_code=201, summary="Araç ekle")
+def fleet_create(body: VehicleCreate) -> dict[str, Any]:
+    try:
+        return get_db().create_vehicle(body.model_dump())
+    except DuplicatePlate:
+        raise HTTPException(status_code=409, detail=f"{body.plaka} plakalı araç zaten kayıtlı.")
+
+
+@fleet_router.get("/{vehicle_id}", response_model=Vehicle, summary="Araç detayı")
+def fleet_get(vehicle_id: int) -> dict[str, Any]:
+    vehicle = get_db().get_vehicle(vehicle_id)
+    if vehicle is None:
+        raise HTTPException(status_code=404, detail="Araç bulunamadı.")
+    return vehicle
+
+
+@fleet_router.patch("/{vehicle_id}", response_model=Vehicle, summary="Araç güncelle")
+def fleet_update(vehicle_id: int, body: VehicleUpdate) -> dict[str, Any]:
+    try:
+        vehicle = get_db().update_vehicle(vehicle_id, body.model_dump(exclude_unset=True))
+    except DuplicatePlate:
+        raise HTTPException(status_code=409, detail=f"{body.plaka} plakalı araç zaten kayıtlı.")
+    if vehicle is None:
+        raise HTTPException(status_code=404, detail="Araç bulunamadı.")
+    return vehicle
+
+
+@fleet_router.delete("/{vehicle_id}", response_model=MessageResponse, summary="Araç sil")
+def fleet_delete(vehicle_id: int) -> MessageResponse:
+    if not get_db().delete_vehicle(vehicle_id):
+        raise HTTPException(status_code=404, detail="Araç bulunamadı.")
+    return MessageResponse(message="Araç silindi.")
+
+
+# ------------------------------------------------------------------------------
 # ROUTER KAYITLARI & ARAYÜZ
 # ------------------------------------------------------------------------------
 for router in (
@@ -724,6 +867,8 @@ for router in (
     drift_router,
     optimize_router,
     schedule_router,
+    history_router,
+    fleet_router,
 ):
     app.include_router(router)
 

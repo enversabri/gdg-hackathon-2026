@@ -13,9 +13,18 @@ Gerçek kaynaklardan alınanlar:
 Varsayım olanlar:
   * 14-A'nın güzergâhı ve sefer aralığı (internette yayımlanmış değil).
   * EBYÜ 2025 sınav ve tatil tarihleri (tipik YÖK takvimine göre).
-  * Talep katsayıları.
+  * Talep katsayıları ve hat başına pik saat yolcu hedefi (HEDEF_PIK_SAATLIK).
 
-Kullanım:  python uret_14ab.py [--satir 100000] [--tohum 42]
+Ölçek kalibrasyonu:
+  Talep, keyfi bir çarpan yerine gözlemlenebilir bir hedefe göre ölçeklenir:
+  "Normal eğitim dönemi, hafta içi 08:00-09:00, kampüse gidiş yönünde hatta
+  saatte toplam kaç yolcu biner?" (HEDEF_PIK_SAATLIK). Diğer tüm saat, yön,
+  gün ve hava koşulları profillerle bu noktaya göre oranlanır.
+  14-B: 16 araç, 8 dk aralık -> saatte ~7-8 sefer x 90 kişi. Hedef 650 yolcu,
+  ders zili yığılmasıyla pik seferlerin dolmasına yol açar.
+  14-A: 15 dk aralık -> saatte 4 sefer. Hedef 320 yolcu.
+
+Kullanım:  python data/generator.py [--satir 100000] [--tohum 42]
 """
 import argparse
 import csv
@@ -56,11 +65,11 @@ HATLAR = {
     # 14-B: belediye haritasındaki güzergâh (ana cadde + merkez döngüsü)
     "14B": dict(duraklar=["D01", "D02", "D03", "D04", "D05", "D06", "D07",
                           "D09", "D10", "D11", "D12"],
-                aralik_ici=8, aralik_sonu=15, pay=0.65),
+                aralik_ici=8, aralik_sonu=15),
     # 14-A: VARSAYIM (Dörtyol üzerinden güney mahalleleri)
     "14A": dict(duraklar=["D01", "D02", "D13", "D14", "D07", "D08", "D15",
                           "D16", "D17", "D18", "D19", "D20"],
-                aralik_ici=15, aralik_sonu=20, pay=0.35),
+                aralik_ici=15, aralik_sonu=20),
 }
 SERVIS_SAATLERI = range(7, 23)  # 07:00 - 22:30
 
@@ -70,11 +79,14 @@ OGR_KAMPUSE = dict(zip(SERVIS_SAATLERI, [2.2, 2.6, 1.6, 1.2, 1.0, 1.0, 1.0, 0.8,
                                          0.6, 0.6, 0.6, 0.5, 0.4, 0.35, 0.3, 0.2]))
 OGR_KAMPUSTEN = dict(zip(SERVIS_SAATLERI, [0.1, 0.2, 0.4, 0.7, 0.9, 1.6, 1.4, 1.3,
                                            1.8, 2.4, 2.6, 1.6, 0.9, 0.6, 0.4, 0.25]))
-# Kent içi genel akış
-SEHIR = dict(zip(SERVIS_SAATLERI, [1.2, 1.4, 1.0, 0.9, 1.0, 1.1, 1.1, 1.0,
-                                   1.1, 1.3, 1.5, 1.3, 0.9, 0.6, 0.4, 0.2]))
+# Kent içi genel akış: mesai giriş (07-08) ve çıkış (17-18) pikleri, öğle hareketliliği
+SEHIR = dict(zip(SERVIS_SAATLERI, [1.6, 1.8, 1.0, 0.8, 0.9, 1.1, 1.0, 0.9,
+                                   1.1, 1.4, 1.8, 1.5, 0.9, 0.6, 0.4, 0.2]))
 OGRENCI_PAYI = 0.7
-OLCEK = 25.0
+
+# Normal eğitim dönemi, hafta içi 08:00-09:00, kampüse gidiş: hatta saatlik toplam biniş.
+# Bu değerler varsayımdır; gerçek bilet verisi geldiğinde güncelleyin.
+HEDEF_PIK_SAATLIK = {"14B": 650, "14A": 320}
 
 # ---------------------------------------------------------------- TAKVİM 2025
 D = dt.date
@@ -137,7 +149,8 @@ def hava_uret(rng):
 
 
 # ---------------------------------------------------------------- TALEP
-def talep(rng, g, h, hat, yon, sira, n, durak_id, uni, tatil, t, y):
+def beklenen_lam(g, h, hat, yon, sira, n, durak_id, uni, tatil, t, y):
+    """Gürültüsüz beklenen biniş (ölçek = 1)."""
     _, tip, buy = DURAKLAR[durak_id]
     hg = g.weekday()  # 0: Pzt
     # öğrenci akışı
@@ -161,7 +174,7 @@ def talep(rng, g, h, hat, yon, sira, n, durak_id, uni, tatil, t, y):
         sehir *= 0.5
     if g.month in (7, 8):
         sehir *= 0.9
-    lam = OLCEK * HATLAR[hat]["pay"] * buy * (OGRENCI_PAYI * ogr + (1 - OGRENCI_PAYI) * sehir)
+    lam = buy * (OGRENCI_PAYI * ogr + (1 - OGRENCI_PAYI) * sehir)
     # yön sonuna yaklaşan durakta binen azalır
     kalan = (n - 1 - sira) / (n - 1)
     lam *= math.sqrt(kalan)
@@ -173,6 +186,29 @@ def talep(rng, g, h, hat, yon, sira, n, durak_id, uni, tatil, t, y):
     lam *= 1 + 0.25 * y
     if y > 0.8 and t < 0:
         lam *= 0.95
+    return lam
+
+
+def kalibrasyon():
+    """Her hat için HEDEF_PIK_SAATLIK'a ulaştıran ölçek çarpanı."""
+    ref_gun = D(2025, 3, 3)  # Pazartesi, normal eğitim günü, tatil değil
+    olcek = {}
+    for hat, bilgi in HATLAR.items():
+        sira_liste = bilgi["duraklar"][::-1]  # gidiş
+        n = len(sira_liste)
+        toplam = sum(
+            beklenen_lam(ref_gun, 8, hat, "gidis", sira, n, d, "normal", False, 10.0, 0.0)
+            for sira, d in enumerate(sira_liste[:-1])
+        )
+        olcek[hat] = HEDEF_PIK_SAATLIK[hat] / toplam
+    return olcek
+
+
+OLCEK = kalibrasyon()
+
+
+def talep(rng, g, h, hat, yon, sira, n, durak_id, uni, tatil, t, y):
+    lam = OLCEK[hat] * beklenen_lam(g, h, hat, yon, sira, n, durak_id, uni, tatil, t, y)
     # aşırı yayılım (gamma-Poisson)
     lam *= rng.gammavariate(8, 1 / 8)
     return poisson(rng, lam)
@@ -196,7 +232,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--satir", type=int, default=100_000)
     ap.add_argument("--tohum", type=int, default=42)
-    ap.add_argument("--cikti", default=str(BURASI / "erzincan_bus_data.csv"))
+    ap.add_argument("--cikti", default=str(BURASI / "erzincan_14ab_veri.csv"))
     a = ap.parse_args()
     rng = random.Random(a.tohum)
     hava = hava_uret(rng)
@@ -232,6 +268,7 @@ def main():
         for d, (ad, tip, _) in DURAKLAR.items():
             w.writerow([d, ad, tip, "/".join(h for h, b in HATLAR.items() if d in b["duraklar"])])
     print(f"{a.satir:,} satır yazıldı: {a.cikti}")
+    print("Ölçek çarpanları:", {h: round(v, 2) for h, v in OLCEK.items()})
 
 
 if __name__ == "__main__":

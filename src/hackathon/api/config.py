@@ -47,6 +47,20 @@ class Settings:
     # Global SHAP önem analizinde varsayılan örneklem boyutu
     default_global_shap_sample: int = int(os.getenv("HACKATHON_SHAP_SAMPLE", "500"))
 
+    # SQLite veritabanı (araç kayıtları + saha gözlemleri)
+    db_path: Path = field(
+        default_factory=lambda: Path(os.getenv("HACKATHON_DB_PATH", "data/rota.db"))
+    )
+    # Akademik takvim: baslangic,bitis,durum (normal|sinav|tatil)
+    academic_calendar_path: Path = field(
+        default_factory=lambda: Path(os.getenv("HACKATHON_TAKVIM", "data/akademik_takvim.csv"))
+    )
+    # Konum paylaşılmazsa kullanılacak nokta (Erzincan merkez)
+    default_lat: float = float(os.getenv("HACKATHON_DEFAULT_LAT", "39.7500"))
+    default_lon: float = float(os.getenv("HACKATHON_DEFAULT_LON", "39.4917"))
+    # Hava durumu / resmi tatil için dış servis çağrıları (Open-Meteo, Nager.Date)
+    external_lookups: bool = os.getenv("HACKATHON_EXTERNAL_LOOKUPS", "1") == "1"
+
     # Arayüz (index.html, admin.html) aynı sunucudan /ui altında servis edilir
     ui_dir: Path = Path(__file__).resolve().parent.parent / "ui"
     serve_ui: bool = os.getenv("HACKATHON_SERVE_UI", "1") == "1"

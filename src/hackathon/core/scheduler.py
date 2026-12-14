@@ -426,9 +426,22 @@ class DynamicHeadwayScheduler:
         (toplamı 1.0) döndürür. Pik dalga profiliyle en yoğun seferin payı
         ortalamanın belirgin üzerine çıkar.
         """
+        return self.plan_metrics(departures, profile, peak_minute)["shares"]
+
+    def plan_metrics(
+        self,
+        departures: list[int],
+        profile: str = "surge",
+        peak_minute: float = 18.0,
+    ) -> dict[str, Any]:
+        """Sefer talep payları ile ortalama ve sefer bazlı yolcu bekleme süresi (dk)."""
         _, mids, bins, _ = self._build_arrival_grid(1.0, profile, peak_minute)
         ev = self._evaluate_departures(departures, mids, bins, 1.0, 1, 1)
-        return [float(x) for x in ev["loads"]]
+        return {
+            "shares": [float(x) for x in ev["loads"]],
+            "avg_wait_min": float(ev["avg_wait_min"]),
+            "per_trip_wait_min": [float(x) for x in ev["per_trip_wait"]],
+        }
 
     def schedule_from_optimization_result(
         self,
