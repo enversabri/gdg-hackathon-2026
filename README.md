@@ -7,27 +7,9 @@ GDG on Campus Erzincan Binali Yıldırım Üniversitesi · 14 Aralık 2026
   <img src="presentation/1.png" alt="Sunum Slayt 1" width="820">
 </p>
 
-<details>
-<summary>Tüm sunum slaytlarını göster (1–14)</summary>
-<br>
-
-| Slayt 1 | Slayt 2 |
-| :---: | :---: |
-| ![Slayt 1](presentation/1.png) | ![Slayt 2](presentation/2.png) |
-| **Slayt 3** | **Slayt 4** |
-| ![Slayt 3](presentation/3.png) | ![Slayt 4](presentation/4.png) |
-| **Slayt 5** | **Slayt 6** |
-| ![Slayt 5](presentation/5.png) | ![Slayt 6](presentation/6.png) |
-| **Slayt 7** | **Slayt 8** |
-| ![Slayt 7](presentation/7.png) | ![Slayt 8](presentation/8.png) |
-| **Slayt 9** | **Slayt 10** |
-| ![Slayt 9](presentation/9.png) | ![Slayt 10](presentation/10.png) |
-| **Slayt 11** | **Slayt 12** |
-| ![Slayt 11](presentation/11.png) | ![Slayt 12](presentation/12.png) |
-| **Slayt 13** | **Slayt 14** |
-| ![Slayt 13](presentation/13.png) | ![Slayt 14](presentation/14.png) |
-
-</details>
+<p align="center">
+  Tüm sunum slaytları (1–17) için <a href="presentation/"><code>presentation/</code></a> klasörüne bakabilirsiniz.
+</p>
 
 ---
 
