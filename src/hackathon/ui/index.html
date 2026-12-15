@@ -276,7 +276,7 @@ function makeMap(id){
       ${timer}</div>
       <label class="text-sm text-gray-700">Durağa yürüme süreniz <input id="walk" type="number" inputmode="numeric" min="0" max="60" value="${W}" class="w-16 mx-1 rounded-md border border-gray-300 px-2 py-1.5 text-base text-gray-900"> dk</label></div>
       <p class="text-xs text-gray-500 mt-3">${t.departure_time} seferi için hesaplandı · varış süreleri yaklaşıktır${mapData.kapali_temsili?'; kapalı durak bilgisi temsilidir':''}.</p>`;
-    // Modal: aynı durak/saat için kullanıcı kapattıysa tekrar açılmaz; seçim değişince yeniden açılır
+    
     el('thermalBtn').hidden=false;
     const dlg=el('thermalDlg');
     if(thermalAuto&&!dlg.open){try{dlg.showModal()}catch(_){}}
@@ -288,7 +288,7 @@ function makeMap(id){
   el('thermalX').onclick=()=>el('thermalDlg').close();
   el('thermalDlg').addEventListener('click',e=>{if(e.target===el('thermalDlg'))el('thermalDlg').close()});
   el('thermalBtn').onclick=()=>{renderThermal();const d=el('thermalDlg');if(!d.open)d.showModal()};
-  // Canlı geri sayım: yalnızca sayaç güncellenir (yürüme alanındaki odak korunur)
+  
   setInterval(()=>{const cd=document.getElementById('cd');if(!cd||!lastOcc){el('thermalBtnCd').textContent='';return}
     const t=lastOcc.baseline.trips[currentTripIdx()], arr=tripArrival(t); if(!arr)return;
     const ms=arr.getTime()-(walkMin()+BUFFER_MIN)*60000-Date.now();
